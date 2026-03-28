@@ -421,14 +421,15 @@ export default function Page() {
         </section>
 
         {/* Who It's For */}
-        <section className="mb-32 overflow-hidden">
-          <div className="flex gap-4 overflow-x-auto hide-scrollbar pb-8 px-4 -mx-4 md:mx-0 md:px-0 md:flex-wrap md:justify-center">
+        <section className="mb-32 overflow-visible md:overflow-hidden">
+          <div className="flex flex-wrap justify-center gap-4 py-8 md:pt-0 md:pb-8">
             {['Brand Designers', 'Writers & Novelists', 'UI/UX Designers', 'Music Producers', 'Perfumers'].map((role, i) => (
               <div key={i} className="flex-shrink-0 bg-white border border-black/10 px-6 py-4 rounded-2xl font-bold text-black/80 whitespace-nowrap">
                 {role}
               </div>
             ))}
-            <div className="flex-shrink-0 bg-ochre px-8 py-4 rounded-2xl font-display font-bold text-xl text-black whitespace-nowrap shadow-md transform -rotate-1">
+            <div className="w-full block md:hidden"></div>
+            <div className="flex-shrink-0 bg-ochre px-8 py-4 rounded-2xl font-display font-bold text-xl text-black whitespace-normal md:whitespace-nowrap text-center shadow-md transform -rotate-1 max-w-full">
               Anyone who has felt a color before they understood it.
             </div>
           </div>
