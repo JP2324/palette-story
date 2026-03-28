@@ -1,26 +1,63 @@
 "use client";
 
-import React from 'react';
+import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Sparkles, Camera, Music, Wind, Clock, Play, Download, Share2 } from 'lucide-react';
+import { Menu, X, ArrowRight, Sparkles, Camera, Music, Wind, Clock, Play, Download, Share2 } from 'lucide-react';
 
 export default function Page() {
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
   return (
     <div className="min-h-screen font-sans text-[#111111] selection:bg-[#E6B95C] selection:text-white">
       {/* Navigation */}
-      <nav className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4 md:px-12 bg-[#F9F9F7]/80 backdrop-blur-md border-b border-black/5">
-        <div className="flex items-center gap-2 font-display font-bold text-xl tracking-tight">
-          Palette Story
-          <span className="w-2 h-2 rounded-full bg-[#E6B95C]"></span>
+      <nav className="fixed top-0 left-0 right-0 z-50 bg-[#F9F9F7]/80 backdrop-blur-md border-b border-black/5">
+        <div className="flex items-center justify-between px-6 py-4 md:px-12">
+          <div className="flex items-center gap-2 font-display font-bold text-xl tracking-tight">
+            Palette Story
+            <span className="w-2 h-2 rounded-full bg-[#E6B95C]"></span>
+          </div>
+          <div className="hidden md:flex items-center gap-8 text-sm font-medium text-black/60">
+            <a href="#how-it-works" className="hover:text-black transition-colors">How It Works</a>
+            <a href="#community" className="hover:text-black transition-colors">Community</a>
+            <a href="#examples" className="hover:text-black transition-colors">Examples</a>
+          </div>
+          <div className="hidden md:flex items-center gap-3">
+            <button className="bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
+              Log In
+            </button>
+            <button className="bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
+              Start for free
+            </button>
+          </div>
+          <button 
+            className="md:hidden p-2 -mr-2 text-black/80"
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            aria-label="Toggle menu"
+          >
+            {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+          </button>
         </div>
-        <div className="hidden md:flex items-center gap-8 text-sm font-medium text-black/60">
-          <a href="#how-it-works" className="hover:text-black transition-colors">How It Works</a>
-          <a href="#community" className="hover:text-black transition-colors">Community</a>
-          <a href="#examples" className="hover:text-black transition-colors">Examples</a>
-        </div>
-        <button className="bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
-          Start for free
-        </button>
+
+        {/* Mobile menu dropdown */}
+        {isMobileMenuOpen && (
+          <div className="md:hidden px-6 pb-6 bg-[#F9F9F7] shadow-lg border-b border-black/5 absolute top-full left-0 right-0">
+            <div className="flex flex-col gap-6 pt-2">
+              <div className="flex flex-col gap-4 text-sm font-medium text-black/60">
+                <a href="#how-it-works" className="hover:text-black transition-colors" onClick={() => setIsMobileMenuOpen(false)}>How It Works</a>
+                <a href="#community" className="hover:text-black transition-colors" onClick={() => setIsMobileMenuOpen(false)}>Community</a>
+                <a href="#examples" className="hover:text-black transition-colors" onClick={() => setIsMobileMenuOpen(false)}>Examples</a>
+              </div>
+              <div className="flex flex-col gap-3">
+                <button className="w-full bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
+                  Log In
+                </button>
+                <button className="w-full bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
+                  Start for free
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </nav>
 
       <main className="pt-32 pb-24 px-4 md:px-8 lg:px-12 max-w-[1600px] mx-auto">
