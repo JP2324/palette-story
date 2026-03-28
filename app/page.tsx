@@ -3,9 +3,12 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { Menu, X, ArrowRight, Sparkles, Camera, Music, Wind, Clock, Play, Download, Share2 } from 'lucide-react';
+import { Show, UserButton, useUser } from '@clerk/nextjs';
+import Link from 'next/link';
 
 export default function Page() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const { user } = useUser();
 
   return (
     <div className="min-h-screen font-sans text-[#111111] selection:bg-[#E6B95C] selection:text-white">
@@ -22,14 +25,24 @@ export default function Page() {
             <a href="#examples" className="hover:text-black transition-colors">Examples</a>
           </div>
           <div className="hidden md:flex items-center gap-3">
-            <button className="bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
-              Log In
-            </button>
-            <button className="bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
-              Start for free
-            </button>
+            <Show when="signed-out">
+              <Link href="/sign-in">
+                <button className="bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
+                  Log In
+                </button>
+              </Link>
+              <Link href="/sign-up">
+                <button className="bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
+                  Start for free
+                </button>
+              </Link>
+            </Show>
+            <Show when="signed-in">
+              <span className="text-sm font-medium text-black/60">{user?.firstName}</span>
+              <UserButton />
+            </Show>
           </div>
-          <button 
+          <button
             className="md:hidden p-2 -mr-2 text-black/80"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
             aria-label="Toggle menu"
@@ -48,12 +61,24 @@ export default function Page() {
                 <a href="#examples" className="hover:text-black transition-colors" onClick={() => setIsMobileMenuOpen(false)}>Examples</a>
               </div>
               <div className="flex flex-col gap-3">
-                <button className="w-full bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
-                  Log In
-                </button>
-                <button className="w-full bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
-                  Start for free
-                </button>
+                <Show when="signed-out">
+                  <Link href="/sign-in">
+                    <button className="w-full bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
+                      Log In
+                    </button>
+                  </Link>
+                  <Link href="/sign-up">
+                    <button className="w-full bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors">
+                      Start for free
+                    </button>
+                  </Link>
+                </Show>
+                <Show when="signed-in">
+                  <div className="flex items-center gap-3 w-full py-2">
+                    <span className="text-sm font-medium text-black/60">{user?.firstName}</span>
+                    <UserButton />
+                  </div>
+                </Show>
               </div>
             </div>
           </div>
@@ -64,7 +89,7 @@ export default function Page() {
         {/* Hero Section */}
         <section className="mb-24 lg:mb-32">
           <div className="max-w-6xl">
-            <motion.h1 
+            <motion.h1
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
@@ -82,9 +107,9 @@ export default function Page() {
               </span>
               no one else could write.
             </motion.h1>
-            
+
             <div className="flex flex-col md:flex-row gap-8 items-start md:items-center justify-between mt-12">
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ delay: 0.3, duration: 0.8 }}
@@ -100,7 +125,7 @@ export default function Page() {
               </motion.div>
 
               {/* Floating Hero Card Preview */}
-              <motion.div 
+              <motion.div
                 initial={{ opacity: 0, rotate: 5, y: 40 }}
                 animate={{ opacity: 1, rotate: -2, y: 0 }}
                 transition={{ delay: 0.5, duration: 1, ease: [0.16, 1, 0.3, 1] }}
@@ -124,10 +149,10 @@ export default function Page() {
         {/* The Core Idea — Bento Grid Block */}
         <section className="mb-32">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 auto-rows-[minmax(180px,auto)]">
-            
+
             {/* Row 1 */}
             {/* The Flip Card */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-7 md:row-span-2 bg-ochre rounded-[2rem] p-8 md:p-12 flex flex-col justify-center"
             >
@@ -138,7 +163,7 @@ export default function Page() {
             </motion.div>
 
             {/* Three-Voice Card */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-5 md:row-span-2 bg-[#F9F9F7] border border-black/5 rounded-[2rem] p-8 md:p-10 flex flex-col"
             >
@@ -170,19 +195,19 @@ export default function Page() {
 
             {/* Row 2 */}
             {/* Palette Naming Card */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-4 md:row-span-1 bg-dusty-rose rounded-[2rem] p-8 md:p-10 flex flex-col justify-center"
             >
               <p className="font-display text-2xl md:text-3xl font-bold text-black/90 leading-tight">
-                Late August.<br/>
-                3AM Kitchen.<br/>
+                Late August.<br />
+                3AM Kitchen.<br />
                 The Week Everything Changed.
               </p>
             </motion.div>
 
             {/* Card Export Preview */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-4 md:row-span-1 bg-slate-blue rounded-[2rem] p-8 flex flex-col relative overflow-hidden"
             >
@@ -197,7 +222,7 @@ export default function Page() {
                   <div className="h-1 w-4/5 bg-black/5 rounded"></div>
                 </div>
                 <div className="w-24 h-32 bg-white rounded-lg shadow-sm p-2 flex flex-col">
-                   <div className="flex flex-col gap-0.5 w-6 h-full rounded overflow-hidden float-left mr-2">
+                  <div className="flex flex-col gap-0.5 w-6 h-full rounded overflow-hidden float-left mr-2">
                     <div className="flex-1 bg-[#A5B4C7]"></div><div className="flex-1 bg-[#B0C4B1]"></div>
                   </div>
                   <div className="h-1.5 w-10 bg-black/10 rounded mb-1.5 mt-0.5"></div>
@@ -208,18 +233,18 @@ export default function Page() {
             </motion.div>
 
             {/* Stat Card */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-4 md:row-span-1 bg-soft-purple rounded-[2rem] p-8 flex flex-col justify-center items-center text-center"
             >
               <h3 className="font-display text-3xl md:text-4xl font-bold leading-tight text-black/90">
-                Same colors.<br/>Infinite stories.
+                Same colors.<br />Infinite stories.
               </h3>
             </motion.div>
 
             {/* Row 3 */}
             {/* Sensory Origin Card */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-5 md:row-span-1 bg-muted-green rounded-[2rem] p-8 flex flex-col justify-center"
             >
@@ -244,7 +269,7 @@ export default function Page() {
             </motion.div>
 
             {/* Hook Card */}
-            <motion.div 
+            <motion.div
               whileHover={{ y: -4 }}
               className="bento-card col-span-1 md:col-span-7 md:row-span-1 bg-ink rounded-[2rem] p-8 md:p-12 flex flex-col justify-center"
             >
@@ -312,7 +337,7 @@ export default function Page() {
         {/* Sensory Origin Section */}
         <section className="mb-32">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 md:gap-[1.5vw] xl:gap-6">
-            
+
             <div className="bento-card bg-slate-blue rounded-[2rem] p-10 md:p-[10%] xl:p-10 flex flex-col h-[400px]">
               <div className="flex justify-between items-start">
                 <h3 className="font-display font-bold text-2xl md:text-sm lg:text-xl xl:text-2xl leading-none">Photo</h3>
@@ -378,7 +403,7 @@ export default function Page() {
           <div className="bg-warm-sand rounded-[3rem] p-8 md:p-16 lg:p-24 flex flex-col lg:flex-row items-center gap-8 md:gap-16">
             <div className="flex-1">
               <h2 className="font-display text-4xl md:text-5xl font-bold leading-tight mb-6">
-                Same palette.<br/>Four people.<br/>Four completely different stories.
+                Same palette.<br />Four people.<br />Four completely different stories.
               </h2>
               <p className="text-xl text-black/60 font-medium mb-8">
                 The community board is where one color becomes a conversation.
@@ -387,12 +412,12 @@ export default function Page() {
                 Explore the board <ArrowRight className="w-5 h-5" />
               </button>
             </div>
-            
+
             <div className="w-full lg:flex-1 shrink-0 relative h-[340px] md:h-[460px] lg:h-[400px] max-w-md mx-auto">
               {/* Stacked Cards Simulation */}
               <div className="absolute inset-0 flex items-center justify-center">
                 {[0, 1, 2, 3].map((i) => (
-                  <motion.div 
+                  <motion.div
                     key={i}
                     initial={{ rotate: (i - 1.5) * 8, y: i * 10 }}
                     whileHover={i === 3 ? { rotate: (i - 1.5) * 12, y: i * 10 - 20, zIndex: 10 } : undefined}
@@ -405,7 +430,7 @@ export default function Page() {
                       <div className="flex-1 bg-[#A5B4C7]"></div>
                     </div>
                     <div className="flex items-center gap-2 lg:gap-3 mb-3 lg:mb-4">
-                      <div className="w-6 h-6 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-full bg-black/10 flex items-center justify-center text-[10px] lg:text-xs font-bold">U{i+1}</div>
+                      <div className="w-6 h-6 md:w-7 md:h-7 lg:w-8 lg:h-8 rounded-full bg-black/10 flex items-center justify-center text-[10px] lg:text-xs font-bold">U{i + 1}</div>
                       <div className="h-1.5 lg:h-2 w-12 md:w-16 lg:w-20 bg-black/10 rounded"></div>
                     </div>
                     <div className="space-y-1.5 lg:space-y-2 flex-1">
@@ -438,7 +463,7 @@ export default function Page() {
         {/* Final CTA */}
         <section className="bg-ink text-[#F9F9F7] rounded-[3rem] p-12 md:p-24 text-center flex flex-col items-center justify-center min-h-[60vh]">
           <h2 className="font-display text-6xl md:text-8xl lg:text-[8rem] font-bold leading-[0.9] tracking-tight mb-12">
-            Start with a color.<br/>
+            Start with a color.<br />
             <span className="text-white/50">End with a story.</span>
           </h2>
           <button className="bg-white text-black px-10 py-5 rounded-full text-xl font-bold hover:scale-105 transition-transform duration-300 shadow-[0_0_40px_rgba(255,255,255,0.2)]">
