@@ -1,0 +1,29 @@
+"use client";
+
+import React from 'react';
+import { mockPalettes } from '@/lib/mock/palettes';
+import PaletteCard from './PaletteCard';
+import CreatePaletteButton from './CreatePaletteButton';
+
+export default function PaletteGrid() {
+  if (mockPalettes.length === 0) return null;
+
+  return (
+    <section id="library" className="px-4 md:px-8 pt-4">
+      <div className="flex items-center justify-between mb-6">
+        <h2 className="font-display font-medium text-xl md:text-2xl text-black/90">
+          Your Library
+        </h2>
+        <CreatePaletteButton />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 h-auto">
+        {mockPalettes.map((palette) => (
+          <div key={palette.id} className="h-[280px]">
+            <PaletteCard palette={palette} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
