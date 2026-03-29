@@ -1,0 +1,22 @@
+import { ObjectId, Collection } from "mongodb"
+import { getDb } from "../mongodb"
+
+export type PaletteOrigin = "Photo" | "Music" | "Fragrance" | "Moment"
+
+export type PaletteDocument = {
+  _id?: ObjectId
+  clerkId: string
+  name: string
+  colors: string[]
+  origin: PaletteOrigin
+  narrativeExcerpt: string
+  collectionId: ObjectId | null
+  isPublished: boolean
+  createdAt: Date
+  updatedAt: Date
+}
+
+export async function getPalettesCollection(): Promise<Collection<PaletteDocument>> {
+  const db = await getDb()
+  return db.collection<PaletteDocument>("palettes")
+}
