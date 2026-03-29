@@ -9,11 +9,47 @@ import PaletteGrid from '@/components/dashboard/PaletteGrid';
 import CollectionsRow from '@/components/dashboard/CollectionsRow';
 import ExploreView from '@/components/dashboard/ExploreView';
 import EmptyState from '@/components/dashboard/EmptyState';
-import { mockPalettes } from '@/lib/mock/palettes';
+import { SerializedPalette } from '@/components/dashboard/PaletteCard';
+import { SerializedCollection } from '@/components/dashboard/CollectionCard';
 
 export default function DashboardPage() {
   const [activeView, setActiveView] = useState<ActiveView>("dashboard");
   const mainRef = useRef<HTMLElement>(null);
+
+  const [palettes, setPalettes] = useState<SerializedPalette[]>([]);
+  const [collections, setCollections] = useState<SerializedCollection[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    async function fetchData() {
+      try {
+        const [palettesRes, collectionsRes] = await Promise.all([
+          fetch("/api/palettes"),
+          fetch("/api/collections"),
+        ]);
+
+        if (!palettesRes.ok || !collectionsRes.ok) {
+          throw new Error("Failed to fetch data");
+        }
+
+        const [palettesData, collectionsData] = await Promise.all([
+          palettesRes.json(),
+          collectionsRes.json(),
+        ]);
+
+        setPalettes(palettesData);
+        setCollections(collectionsData);
+      } catch (err) {
+        console.error("Dashboard fetch error:", err);
+        setError("Something went wrong loading your data. Please try refreshing.");
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    fetchData();
+  }, []);
 
   useEffect(() => {
     // Fulfill exact window scrolling requirement plus the container scrolling for the CSS layout
@@ -22,8 +58,53 @@ export default function DashboardPage() {
   }, [activeView]);
 
   const renderContent = () => {
+    // Show loading skeleton while data is being fetched
+    if (isLoading) {
+      return (
+        <div className="pb-32 md:pb-24 pt-4 md:pt-8 flex flex-col gap-12 md:gap-16 max-w-[1600px] mx-auto px-4 md:px-8 w-full">
+          {/* Recent Palettes Skeleton */}
+          <section>
+            <div className="flex items-center justify-between mb-6">
+              <div className="h-8 w-48 bg-black/5 rounded-lg animate-pulse"></div>
+              <div className="h-4 w-16 bg-black/5 rounded animate-pulse"></div>
+            </div>
+            <div className="flex gap-4 md:gap-6 overflow-hidden">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="w-[240px] md:w-[280px] shrink-0 h-[260px] bg-black/5 rounded-2xl animate-pulse"></div>
+              ))}
+            </div>
+          </section>
+
+          {/* Library Grid Skeleton */}
+          <section>
+            <div className="flex items-center justify-between mb-6">
+              <div className="h-8 w-40 bg-black/5 rounded-lg animate-pulse"></div>
+              <div className="h-10 w-32 bg-black/5 rounded-full animate-pulse"></div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="h-[280px] bg-black/5 rounded-2xl animate-pulse"></div>
+              ))}
+            </div>
+          </section>
+        </div>
+      );
+    }
+
+    // Show error state
+    if (error) {
+      return (
+        <div className="flex-1 h-full w-full flex items-center justify-center px-4">
+          <div className="text-center">
+            <p className="font-display font-medium text-xl text-black/70 mb-2">Unable to load data</p>
+            <p className="text-black/50 text-sm">{error}</p>
+          </div>
+        </div>
+      );
+    }
+
     // Global Empty State intercept
-    if (mockPalettes.length === 0) {
+    if (palettes.length === 0) {
       return (
         <div className="flex-1 h-full w-full flex items-center justify-center">
           <EmptyState heading="" subtext="" variant="hero" />
@@ -42,9 +123,9 @@ export default function DashboardPage() {
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="pb-32 md:pb-24 pt-4 md:pt-8 flex flex-col gap-12 md:gap-16 max-w-[1600px] mx-auto w-full"
           >
-            <RecentPalettes />
-            <PaletteGrid />
-            <CollectionsRow />
+            <RecentPalettes palettes={palettes} />
+            <PaletteGrid palettes={palettes} />
+            <CollectionsRow collections={collections} palettes={palettes} />
           </motion.div>
         );
 
@@ -61,7 +142,7 @@ export default function DashboardPage() {
             <div className="px-4 md:px-8 mb-2">
               <h2 className="font-display font-bold text-4xl md:text-5xl text-black/90">Your Library</h2>
             </div>
-            <PaletteGrid />
+            <PaletteGrid palettes={palettes} />
           </motion.div>
         );
 
@@ -78,7 +159,7 @@ export default function DashboardPage() {
             <div className="px-4 md:px-8 mb-2">
               <h2 className="font-display font-bold text-4xl md:text-5xl text-black/90">Collections</h2>
             </div>
-            <CollectionsRow />
+            <CollectionsRow collections={collections} palettes={palettes} />
           </motion.div>
         );
 

@@ -3,14 +3,25 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import Link from 'next/link';
-import { MockPalette } from '@/lib/mock/palettes';
+
+export type SerializedPalette = {
+  _id: string;
+  name: string;
+  colors: string[];
+  origin: "Photo" | "Music" | "Fragrance" | "Moment";
+  narrativeExcerpt: string;
+  collectionId: string | null;
+  isPublished: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 interface PaletteCardProps {
-  palette: MockPalette;
+  palette: SerializedPalette;
 }
 
 export default function PaletteCard({ palette }: PaletteCardProps) {
-  const getOriginColor = (origin: MockPalette['origin']) => {
+  const getOriginColor = (origin: SerializedPalette['origin']) => {
     switch (origin) {
       case 'Photo': return { bg: '#A5B4C7', text: '#2C3A4D' }; // slate blue
       case 'Music': return { bg: '#E6B95C', text: '#5C4716' }; // ochre/amber
@@ -23,7 +34,7 @@ export default function PaletteCard({ palette }: PaletteCardProps) {
   const originStyles = getOriginColor(palette.origin);
 
   return (
-    <Link href={`/palette/${palette.id}`} className="block h-full">
+    <Link href={`/palette/${palette._id}`} className="block h-full">
       <motion.div
         whileHover={{ y: -4, boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }}
         transition={{ type: "spring", stiffness: 300, damping: 20 }}
@@ -51,7 +62,7 @@ export default function PaletteCard({ palette }: PaletteCardProps) {
           </div>
           
           <p className="font-serif italic text-sm text-black/60 line-clamp-2 mt-auto">
-            "{palette.narrativeExcerpt}"
+            &ldquo;{palette.narrativeExcerpt}&rdquo;
           </p>
         </div>
       </motion.div>

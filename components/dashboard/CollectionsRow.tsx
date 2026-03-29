@@ -1,11 +1,20 @@
 "use client";
 
 import React from 'react';
-import { mockCollections } from '@/lib/mock/collections';
-import CollectionCard from './CollectionCard';
+import CollectionCard, { SerializedCollection } from './CollectionCard';
+import { SerializedPalette } from './PaletteCard';
 
-export default function CollectionsRow() {
-  if (mockCollections.length === 0) return null;
+interface CollectionsRowProps {
+  collections: SerializedCollection[];
+  palettes: SerializedPalette[];
+}
+
+export default function CollectionsRow({ collections, palettes }: CollectionsRowProps) {
+  if (collections.length === 0) return null;
+
+  const getPaletteCount = (collectionId: string) => {
+    return palettes.filter((p) => p.collectionId === collectionId).length;
+  };
 
   return (
     <section id="collections" className="px-4 md:px-8 pt-4">
@@ -19,9 +28,9 @@ export default function CollectionsRow() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        {mockCollections.map((collection) => (
-          <div key={collection.id}>
-            <CollectionCard collection={collection} />
+        {collections.map((collection) => (
+          <div key={collection._id}>
+            <CollectionCard collection={collection} paletteCount={getPaletteCount(collection._id)} />
           </div>
         ))}
       </div>

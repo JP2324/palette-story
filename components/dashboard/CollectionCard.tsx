@@ -2,13 +2,21 @@
 
 import React from 'react';
 import { motion } from 'motion/react';
-import { MockCollection } from '@/lib/mock/collections';
 
-interface CollectionCardProps {
-  collection: MockCollection;
+export type SerializedCollection = {
+  _id: string;
+  name: string;
+  previewColors: string[];
+  createdAt: string;
+  updatedAt: string;
 }
 
-export default function CollectionCard({ collection }: CollectionCardProps) {
+interface CollectionCardProps {
+  collection: SerializedCollection;
+  paletteCount: number;
+}
+
+export default function CollectionCard({ collection, paletteCount }: CollectionCardProps) {
   return (
     <motion.div
       whileHover={{ y: -4, boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }}
@@ -19,7 +27,7 @@ export default function CollectionCard({ collection }: CollectionCardProps) {
         {collection.name}
       </h3>
       <p className="text-xs font-medium text-black/50 mb-4">
-        {collection.paletteCount} palettes
+        {paletteCount} palettes
       </p>
       <div className="flex gap-1">
         {collection.previewColors.slice(0, 3).map((color, idx) => (

@@ -1,12 +1,15 @@
 "use client";
 
 import React from 'react';
-import { mockPalettes } from '@/lib/mock/palettes';
-import PaletteCard from './PaletteCard';
+import PaletteCard, { SerializedPalette } from './PaletteCard';
 import CreatePaletteButton from './CreatePaletteButton';
 
-export default function PaletteGrid() {
-  if (mockPalettes.length === 0) return null;
+interface PaletteGridProps {
+  palettes: SerializedPalette[];
+}
+
+export default function PaletteGrid({ palettes }: PaletteGridProps) {
+  if (palettes.length === 0) return null;
 
   return (
     <section id="library" className="px-4 md:px-8 pt-4">
@@ -18,8 +21,8 @@ export default function PaletteGrid() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 h-auto">
-        {mockPalettes.map((palette) => (
-          <div key={palette.id} className="h-[280px]">
+        {palettes.map((palette) => (
+          <div key={palette._id} className="h-[280px]">
             <PaletteCard palette={palette} />
           </div>
         ))}
