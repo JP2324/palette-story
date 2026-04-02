@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import Sidebar, { ActiveView } from '@/components/dashboard/Sidebar';
+import Sidebar, { ActiveView as SidebarActiveView } from '@/components/dashboard/Sidebar';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import RecentPalettes from '@/components/dashboard/RecentPalettes';
 import PaletteGrid from '@/components/dashboard/PaletteGrid';
@@ -10,15 +10,18 @@ import CollectionsRow from '@/components/dashboard/CollectionsRow';
 import ExploreView from '@/components/dashboard/ExploreView';
 import EmptyState from '@/components/dashboard/EmptyState';
 import CreatePaletteView from '@/components/dashboard/CreatePaletteView';
-import { SerializedPalette } from '@/components/dashboard/PaletteCard';
-import { SerializedCollection } from '@/components/dashboard/CollectionCard';
+import CollectionDetailView from '@/components/dashboard/CollectionDetailView';
+import type { SerializedPalette, SerializedCollection } from '@/components/dashboard/types';
+
+type DashboardView = SidebarActiveView | "collection-detail";
 
 export default function DashboardPage() {
-  const [activeView, setActiveView] = useState<ActiveView>("dashboard");
+  const [activeView, setActiveView] = useState<DashboardView>("dashboard");
   const mainRef = useRef<HTMLElement>(null);
 
   const [palettes, setPalettes] = useState<SerializedPalette[]>([]);
   const [collections, setCollections] = useState<SerializedCollection[]>([]);
+  const [selectedCollection, setSelectedCollection] = useState<SerializedCollection | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,9 +61,38 @@ export default function DashboardPage() {
     mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [activeView]);
 
+  useEffect(() => {
+    if (!selectedCollection) return;
+
+    const updatedCollection = collections.find(
+      (collection) => collection._id === selectedCollection._id
+    );
+
+    if (!updatedCollection) {
+      if (activeView === "collection-detail") {
+        setActiveView("collections");
+      }
+      setSelectedCollection(null);
+      return;
+    }
+
+    if (updatedCollection !== selectedCollection) {
+      setSelectedCollection(updatedCollection);
+    }
+  }, [activeView, collections, selectedCollection]);
+
   const handleCreateSuccess = () => {
     setActiveView("dashboard");
     fetchData();
+  };
+
+  const handleCollectionClick = (collection: SerializedCollection) => {
+    setSelectedCollection(collection);
+    setActiveView("collection-detail");
+  };
+
+  const handleSidebarViewChange = (view: SidebarActiveView) => {
+    setActiveView(view);
   };
 
   const renderContent = () => {
@@ -110,7 +142,7 @@ export default function DashboardPage() {
     }
 
     // Global Empty State intercept
-    if (palettes.length === 0 && activeView !== "create") {
+    if (activeView === "dashboard" && palettes.length === 0) {
       return (
         <div className="flex-1 h-full w-full flex items-center justify-center">
           <EmptyState heading="" subtext="" variant="hero" />
@@ -129,9 +161,14 @@ export default function DashboardPage() {
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="pb-32 md:pb-24 pt-4 md:pt-8 flex flex-col gap-12 md:gap-16 max-w-[1600px] mx-auto w-full"
           >
-            <RecentPalettes palettes={palettes} />
+            <RecentPalettes palettes={palettes} onSeeAll={() => setActiveView("library")} />
             <PaletteGrid palettes={palettes} setActiveView={setActiveView} />
-            <CollectionsRow collections={collections} palettes={palettes} onRefetch={fetchData} />
+            <CollectionsRow
+              collections={collections}
+              palettes={palettes}
+              onCollectionClick={handleCollectionClick}
+              onRefetch={fetchData}
+            />
           </motion.div>
         );
 
@@ -165,7 +202,12 @@ export default function DashboardPage() {
             <div className="px-4 md:px-8 mb-2">
               <h2 className="font-display font-bold text-4xl md:text-5xl text-black/90">Collections</h2>
             </div>
-            <CollectionsRow collections={collections} palettes={palettes} onRefetch={fetchData} />
+            <CollectionsRow
+              collections={collections}
+              palettes={palettes}
+              onCollectionClick={handleCollectionClick}
+              onRefetch={fetchData}
+            />
           </motion.div>
         );
 
@@ -200,6 +242,28 @@ export default function DashboardPage() {
           </motion.div>
         );
 
+      case "collection-detail":
+        if (!selectedCollection) {
+          return null;
+        }
+
+        return (
+          <motion.div
+            key="collection-detail"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="w-full"
+          >
+            <CollectionDetailView
+              collection={selectedCollection}
+              palettes={palettes}
+              onBack={() => setActiveView("collections")}
+            />
+          </motion.div>
+        );
+
       default:
         return null;
     }
@@ -207,7 +271,10 @@ export default function DashboardPage() {
 
   return (
     <>
-      <Sidebar activeView={activeView} setActiveView={setActiveView} />
+      <Sidebar
+        activeView={activeView === "collection-detail" ? "collections" : activeView}
+        setActiveView={handleSidebarViewChange}
+      />
       <div className="flex-1 flex flex-col md:ml-[220px] overflow-hidden w-full relative">
         <DashboardHeader />
         <main ref={mainRef} className="flex-1 overflow-y-auto w-full overflow-x-hidden">

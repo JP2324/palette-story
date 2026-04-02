@@ -2,32 +2,32 @@
 
 import React from 'react';
 import { motion } from 'motion/react';
-
-export type SerializedCollection = {
-  _id: string;
-  name: string;
-  previewColors: string[];
-  createdAt: string;
-  updatedAt: string;
-}
+import type { SerializedCollection } from './types';
 
 interface CollectionCardProps {
   collection: SerializedCollection;
-  paletteCount: number;
+  onClick: () => void;
 }
 
-export default function CollectionCard({ collection, paletteCount }: CollectionCardProps) {
+export default function CollectionCard({ collection, onClick }: CollectionCardProps) {
+  const paletteCount = collection.paletteIds.length;
+  const subtitle = paletteCount === 0
+    ? "No palettes yet"
+    : `${paletteCount} palette${paletteCount === 1 ? "" : "s"}`;
+
   return (
-    <motion.div
+    <motion.button
+      type="button"
+      onClick={onClick}
       whileHover={{ y: -4, boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }}
       transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      className="bg-white border border-black/5 rounded-2xl p-5 flex flex-col justify-center cursor-pointer h-full"
+      className="bg-white border border-black/5 rounded-2xl p-5 flex flex-col justify-center cursor-pointer h-full text-left w-full"
     >
-      <h3 className="font-display font-bold text-lg text-black/90 mb-1 leading-tight">
+      <h3 className="font-display font-medium text-lg text-black/90 mb-1 leading-tight">
         {collection.name}
       </h3>
       <p className="text-xs font-medium text-black/50 mb-4">
-        {paletteCount} palettes
+        {subtitle}
       </p>
       <div className="flex gap-1">
         {collection.previewColors.slice(0, 3).map((color, idx) => (
@@ -37,12 +37,7 @@ export default function CollectionCard({ collection, paletteCount }: CollectionC
             style={{ backgroundColor: color }}
           />
         ))}
-        {collection.previewColors.length > 3 && (
-          <div className="w-5 h-5 rounded-full bg-black/5 border border-black/10 flex items-center justify-center text-[8px] font-bold text-black/50">
-            +
-          </div>
-        )}
       </div>
-    </motion.div>
+    </motion.button>
   );
 }

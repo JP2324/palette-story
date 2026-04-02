@@ -5,6 +5,7 @@ export type CollectionDocument = {
   _id?: ObjectId
   clerkId: string
   name: string
+  paletteIds: string[]
   previewColors: string[]
   createdAt: Date
   updatedAt: Date

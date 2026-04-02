@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X } from "lucide-react";
-import { SerializedPalette } from "./PaletteCard";
+import type { SerializedPalette } from "./types";
 
 interface NewCollectionDialogProps {
   palettes: SerializedPalette[];

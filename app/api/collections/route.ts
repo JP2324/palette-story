@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { auth } from "@clerk/nextjs/server"
-import { getCollectionsCollection } from "@/lib/db/models"
+import { ObjectId } from "mongodb"
+import {
+  getCollectionsCollection,
+  getPalettesCollection,
+  type CollectionDocument,
+} from "@/lib/db/models"
 
 export async function GET() {
   try {
@@ -19,7 +24,8 @@ export async function GET() {
     const collections = documents.map((doc) => ({
       _id: doc._id.toString(),
       name: doc.name,
-      previewColors: doc.previewColors,
+      paletteIds: doc.paletteIds ?? [],
+      previewColors: doc.previewColors ?? [],
       createdAt: doc.createdAt.toISOString(),
       updatedAt: doc.updatedAt.toISOString(),
     }))
@@ -48,11 +54,47 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Name is required and must be a non-empty string" }, { status: 400 })
     }
 
+    const rawPaletteIds: unknown[] = Array.isArray(body.paletteIds) ? body.paletteIds : []
+    const paletteIds: string[] = []
+
+    for (const paletteId of rawPaletteIds) {
+      if (
+        typeof paletteId === "string" &&
+        ObjectId.isValid(paletteId) &&
+        !paletteIds.includes(paletteId)
+      ) {
+        paletteIds.push(paletteId)
+      }
+    }
+
+    const previewPaletteIds = paletteIds.slice(0, 3)
+    let previewColors: string[] = []
+
+    if (previewPaletteIds.length > 0) {
+      const palettesCollection = await getPalettesCollection()
+      const previewDocuments = await palettesCollection
+        .find({
+          clerkId: userId,
+          _id: { $in: previewPaletteIds.map((paletteId) => new ObjectId(paletteId)) },
+        })
+        .project({ colors: 1 })
+        .toArray()
+
+      const previewById = new Map(
+        previewDocuments.map((doc) => [doc._id?.toString(), doc.colors?.[0]])
+      )
+
+      previewColors = previewPaletteIds
+        .map((paletteId) => previewById.get(paletteId))
+        .filter((color): color is string => typeof color === "string")
+    }
+
     const now = new Date()
-    const document = {
+    const document: CollectionDocument = {
       clerkId: userId,
       name: body.name.trim(),
-      previewColors: [] as string[],
+      paletteIds,
+      previewColors,
       createdAt: now,
       updatedAt: now,
     }

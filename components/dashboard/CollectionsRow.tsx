@@ -1,24 +1,25 @@
 "use client";
 
 import React, { useState } from 'react';
-import CollectionCard, { SerializedCollection } from './CollectionCard';
-import { SerializedPalette } from './PaletteCard';
+import CollectionCard from './CollectionCard';
 import NewCollectionDialog from './NewCollectionDialog';
+import EmptyState from './EmptyState';
+import type { SerializedCollection, SerializedPalette } from './types';
 
 interface CollectionsRowProps {
   collections: SerializedCollection[];
   palettes: SerializedPalette[];
+  onCollectionClick: (collection: SerializedCollection) => void;
   onRefetch?: () => void;
 }
 
-export default function CollectionsRow({ collections, palettes, onRefetch }: CollectionsRowProps) {
+export default function CollectionsRow({
+  collections,
+  palettes,
+  onCollectionClick,
+  onRefetch,
+}: CollectionsRowProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
-
-  if (collections.length === 0 && !isDialogOpen) return null;
-
-  const getPaletteCount = (collectionId: string) => {
-    return palettes.filter((p) => p.collectionId === collectionId).length;
-  };
 
   const handleDialogSuccess = () => {
     setIsDialogOpen(false);
@@ -40,13 +41,24 @@ export default function CollectionsRow({ collections, palettes, onRefetch }: Col
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {collections.map((collection) => (
-            <div key={collection._id}>
-              <CollectionCard collection={collection} paletteCount={getPaletteCount(collection._id)} />
-            </div>
-          ))}
-        </div>
+        {collections.length === 0 ? (
+          <EmptyState
+            heading="No collections yet"
+            subtext="Group your palettes into named collections."
+            variant="section"
+          />
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {collections.map((collection) => (
+              <div key={collection._id}>
+                <CollectionCard
+                  collection={collection}
+                  onClick={() => onCollectionClick(collection)}
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {isDialogOpen && (

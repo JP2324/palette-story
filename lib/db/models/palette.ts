@@ -10,7 +10,6 @@ export type PaletteDocument = {
   colors: string[]
   origin: PaletteOrigin
   narrativeExcerpt: string
-  collectionId: ObjectId | null
   isPublished: boolean
   originDetails?: {
     fragranceName?: string
