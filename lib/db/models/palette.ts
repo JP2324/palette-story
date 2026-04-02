@@ -12,6 +12,13 @@ export type PaletteDocument = {
   narrativeExcerpt: string
   collectionId: ObjectId | null
   isPublished: boolean
+  originDetails?: {
+    fragranceName?: string
+    momentText?: string
+    musicName?: string
+    musicLink?: string
+    photoSourceNote?: string
+  }
   createdAt: Date
   updatedAt: Date
 }

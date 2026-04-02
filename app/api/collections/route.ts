@@ -33,3 +33,42 @@ export async function GET() {
     )
   }
 }
+
+export async function POST(request: Request) {
+  try {
+    const { userId } = await auth()
+
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const body = await request.json()
+
+    if (!body.name || typeof body.name !== "string" || body.name.trim().length === 0) {
+      return NextResponse.json({ error: "Name is required and must be a non-empty string" }, { status: 400 })
+    }
+
+    const now = new Date()
+    const document = {
+      clerkId: userId,
+      name: body.name.trim(),
+      previewColors: [] as string[],
+      createdAt: now,
+      updatedAt: now,
+    }
+
+    const collection = await getCollectionsCollection()
+    const result = await collection.insertOne(document)
+
+    return NextResponse.json(
+      { _id: result.insertedId.toString(), success: true },
+      { status: 201 }
+    )
+  } catch (error) {
+    console.error("Failed to create collection:", error)
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    )
+  }
+}

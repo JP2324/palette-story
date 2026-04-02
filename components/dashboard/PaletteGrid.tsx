@@ -3,12 +3,14 @@
 import React from 'react';
 import PaletteCard, { SerializedPalette } from './PaletteCard';
 import CreatePaletteButton from './CreatePaletteButton';
+import { ActiveView } from './Sidebar';
 
 interface PaletteGridProps {
   palettes: SerializedPalette[];
+  setActiveView: (view: ActiveView) => void;
 }
 
-export default function PaletteGrid({ palettes }: PaletteGridProps) {
+export default function PaletteGrid({ palettes, setActiveView }: PaletteGridProps) {
   if (palettes.length === 0) return null;
 
   return (
@@ -17,7 +19,7 @@ export default function PaletteGrid({ palettes }: PaletteGridProps) {
         <h2 className="font-display font-medium text-xl md:text-2xl text-black/90">
           Your Library
         </h2>
-        <CreatePaletteButton />
+        <CreatePaletteButton onClick={() => setActiveView("create")} />
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 h-auto">

@@ -31,9 +31,9 @@ export default function CollectionCard({ collection, paletteCount }: CollectionC
       </p>
       <div className="flex gap-1">
         {collection.previewColors.slice(0, 3).map((color, idx) => (
-          <div 
-            key={idx} 
-            className="w-5 h-5 rounded-full border border-black/10" 
+          <div
+            key={idx}
+            className="w-5 h-5 rounded-full border border-black/10"
             style={{ backgroundColor: color }}
           />
         ))}

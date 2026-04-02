@@ -26,7 +26,7 @@ export default function RecentPalettes({ palettes }: RecentPalettesProps) {
           See all →
         </Link>
       </div>
-      
+
       {/* Horizontally scrollable strip */}
       <div className="flex overflow-x-auto hide-scrollbar gap-4 md:gap-6 px-4 md:px-8 pb-8 snap-x">
         {recentPalettes.map((palette) => (

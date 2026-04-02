@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { motion } from 'motion/react';
 import { House, BookOpen, FolderOpen, Compass, Plus, Settings } from 'lucide-react';
 
-export type ActiveView = "dashboard" | "library" | "collections" | "explore";
+export type ActiveView = "dashboard" | "library" | "collections" | "explore" | "create";
 
 interface SidebarProps {
   activeView: ActiveView;
@@ -26,7 +26,7 @@ export default function Sidebar({ activeView, setActiveView }: SidebarProps) {
         <div className="flex flex-col gap-1 mb-6">
           <span className="text-[10px] uppercase font-bold tracking-widest text-black/40 px-2 mb-2">Menu</span>
 
-          <motion.button 
+          <motion.button
             onClick={() => setActiveView("dashboard")}
             whileHover={activeView !== "dashboard" ? { x: 3 } : {}}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left ${activeView === "dashboard" ? 'bg-black/10 text-black' : 'text-black/60 hover:text-black hover:bg-black/5'}`}
@@ -35,7 +35,7 @@ export default function Sidebar({ activeView, setActiveView }: SidebarProps) {
             Dashboard
           </motion.button>
 
-          <motion.button 
+          <motion.button
             onClick={() => setActiveView("library")}
             whileHover={activeView !== "library" ? { x: 3 } : {}}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left ${activeView === "library" ? 'bg-black/10 text-black' : 'text-black/60 hover:text-black hover:bg-black/5'}`}
@@ -44,7 +44,7 @@ export default function Sidebar({ activeView, setActiveView }: SidebarProps) {
             Library
           </motion.button>
 
-          <motion.button 
+          <motion.button
             onClick={() => setActiveView("collections")}
             whileHover={activeView !== "collections" ? { x: 3 } : {}}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left ${activeView === "collections" ? 'bg-black/10 text-black' : 'text-black/60 hover:text-black hover:bg-black/5'}`}
@@ -58,7 +58,7 @@ export default function Sidebar({ activeView, setActiveView }: SidebarProps) {
         <div className="flex flex-col gap-1 flex-1">
           <span className="text-[10px] uppercase font-bold tracking-widest text-black/40 px-2 mb-2">Discover</span>
 
-          <motion.button 
+          <motion.button
             onClick={() => setActiveView("explore")}
             whileHover={activeView !== "explore" ? { x: 3 } : {}}
             className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors w-full text-left ${activeView === "explore" ? 'bg-black/10 text-black' : 'text-black/60 hover:text-black hover:bg-black/5'}`}
@@ -71,49 +71,48 @@ export default function Sidebar({ activeView, setActiveView }: SidebarProps) {
           </motion.button>
 
           <div className="mt-4 pt-4 border-t border-black/5">
-            <Link href="/palette/new" passHref>
-              <motion.button 
-                whileHover={{ scale: 1.02 }}
-                className="w-full flex items-center justify-center gap-2 bg-[#111111] text-white px-4 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                Make a Palette
-              </motion.button>
-            </Link>
+            <motion.button
+              onClick={() => setActiveView("create")}
+              whileHover={{ scale: 1.02 }}
+              className="w-full flex items-center justify-center gap-2 bg-[#111111] text-white px-4 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              Make a Palette
+            </motion.button>
           </div>
         </div>
 
         <div className="mt-auto pt-4">
           <motion.div whileHover={{ x: 3 }}>
-            <Link href="/settings" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium w-full text-left text-black/60 hover:text-black">
+            <button className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium w-full text-left text-black/60 hover:text-black">
               <Settings className="w-5 h-5 shrink-0" />
               Settings
-            </Link>
+            </button>
           </motion.div>
         </div>
       </aside>
 
       {/* Mobile Tab Bar */}
       <div className="md:hidden fixed bottom-0 left-0 right-0 bg-[#F9F9F7]/90 backdrop-blur-md border-t border-[#EAE5D9] flex items-center justify-around py-2 pb-6 px-4 z-50">
-        <button 
+        <button
           onClick={() => setActiveView("dashboard")}
           className={`p-3 rounded-xl flex items-center justify-center ${activeView === "dashboard" ? 'bg-black/10 text-black' : 'text-black/50'}`}
         >
           <House className="w-6 h-6" />
         </button>
-        <button 
+        <button
           onClick={() => setActiveView("library")}
           className={`p-3 rounded-xl flex items-center justify-center ${activeView === "library" ? 'bg-black/10 text-black' : 'text-black/50'}`}
         >
           <BookOpen className="w-6 h-6" />
         </button>
-        <button 
+        <button
           onClick={() => setActiveView("collections")}
           className={`p-3 rounded-xl flex items-center justify-center ${activeView === "collections" ? 'bg-black/10 text-black' : 'text-black/50'}`}
         >
           <FolderOpen className="w-6 h-6" />
         </button>
-        <button 
+        <button
           onClick={() => setActiveView("explore")}
           className={`p-3 rounded-xl flex items-center justify-center relative ${activeView === "explore" ? 'bg-black/10 text-black' : 'text-black/50'}`}
         >

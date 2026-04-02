@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Sidebar, { ActiveView } from '@/components/dashboard/Sidebar';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
@@ -9,6 +9,7 @@ import PaletteGrid from '@/components/dashboard/PaletteGrid';
 import CollectionsRow from '@/components/dashboard/CollectionsRow';
 import ExploreView from '@/components/dashboard/ExploreView';
 import EmptyState from '@/components/dashboard/EmptyState';
+import CreatePaletteView from '@/components/dashboard/CreatePaletteView';
 import { SerializedPalette } from '@/components/dashboard/PaletteCard';
 import { SerializedCollection } from '@/components/dashboard/CollectionCard';
 
@@ -21,41 +22,46 @@ export default function DashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const [palettesRes, collectionsRes] = await Promise.all([
-          fetch("/api/palettes"),
-          fetch("/api/collections"),
-        ]);
+  const fetchData = useCallback(async () => {
+    try {
+      const [palettesRes, collectionsRes] = await Promise.all([
+        fetch("/api/palettes"),
+        fetch("/api/collections"),
+      ]);
 
-        if (!palettesRes.ok || !collectionsRes.ok) {
-          throw new Error("Failed to fetch data");
-        }
-
-        const [palettesData, collectionsData] = await Promise.all([
-          palettesRes.json(),
-          collectionsRes.json(),
-        ]);
-
-        setPalettes(palettesData);
-        setCollections(collectionsData);
-      } catch (err) {
-        console.error("Dashboard fetch error:", err);
-        setError("Something went wrong loading your data. Please try refreshing.");
-      } finally {
-        setIsLoading(false);
+      if (!palettesRes.ok || !collectionsRes.ok) {
+        throw new Error("Failed to fetch data");
       }
-    }
 
-    fetchData();
+      const [palettesData, collectionsData] = await Promise.all([
+        palettesRes.json(),
+        collectionsRes.json(),
+      ]);
+
+      setPalettes(palettesData);
+      setCollections(collectionsData);
+    } catch (err) {
+      console.error("Dashboard fetch error:", err);
+      setError("Something went wrong loading your data. Please try refreshing.");
+    } finally {
+      setIsLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    fetchData();
+  }, [fetchData]);
 
   useEffect(() => {
     // Fulfill exact window scrolling requirement plus the container scrolling for the CSS layout
     window.scrollTo({ top: 0, behavior: "smooth" });
     mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, [activeView]);
+
+  const handleCreateSuccess = () => {
+    setActiveView("dashboard");
+    fetchData();
+  };
 
   const renderContent = () => {
     // Show loading skeleton while data is being fetched
@@ -104,7 +110,7 @@ export default function DashboardPage() {
     }
 
     // Global Empty State intercept
-    if (palettes.length === 0) {
+    if (palettes.length === 0 && activeView !== "create") {
       return (
         <div className="flex-1 h-full w-full flex items-center justify-center">
           <EmptyState heading="" subtext="" variant="hero" />
@@ -124,8 +130,8 @@ export default function DashboardPage() {
             className="pb-32 md:pb-24 pt-4 md:pt-8 flex flex-col gap-12 md:gap-16 max-w-[1600px] mx-auto w-full"
           >
             <RecentPalettes palettes={palettes} />
-            <PaletteGrid palettes={palettes} />
-            <CollectionsRow collections={collections} palettes={palettes} />
+            <PaletteGrid palettes={palettes} setActiveView={setActiveView} />
+            <CollectionsRow collections={collections} palettes={palettes} onRefetch={fetchData} />
           </motion.div>
         );
 
@@ -142,7 +148,7 @@ export default function DashboardPage() {
             <div className="px-4 md:px-8 mb-2">
               <h2 className="font-display font-bold text-4xl md:text-5xl text-black/90">Your Library</h2>
             </div>
-            <PaletteGrid palettes={palettes} />
+            <PaletteGrid palettes={palettes} setActiveView={setActiveView} />
           </motion.div>
         );
 
@@ -159,7 +165,7 @@ export default function DashboardPage() {
             <div className="px-4 md:px-8 mb-2">
               <h2 className="font-display font-bold text-4xl md:text-5xl text-black/90">Collections</h2>
             </div>
-            <CollectionsRow collections={collections} palettes={palettes} />
+            <CollectionsRow collections={collections} palettes={palettes} onRefetch={fetchData} />
           </motion.div>
         );
 
@@ -174,6 +180,23 @@ export default function DashboardPage() {
             className="w-full"
           >
             <ExploreView />
+          </motion.div>
+        );
+
+      case "create":
+        return (
+          <motion.div
+            key="create"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="w-full"
+          >
+            <CreatePaletteView
+              onBack={() => setActiveView("dashboard")}
+              onSuccess={handleCreateSuccess}
+            />
           </motion.div>
         );
 

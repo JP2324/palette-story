@@ -12,6 +12,13 @@ export type SerializedPalette = {
   narrativeExcerpt: string;
   collectionId: string | null;
   isPublished: boolean;
+  originDetails?: {
+    fragranceName?: string;
+    momentText?: string;
+    musicName?: string;
+    musicLink?: string;
+    photoSourceNote?: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +40,20 @@ export default function PaletteCard({ palette }: PaletteCardProps) {
 
   const originStyles = getOriginColor(palette.origin);
 
+  // Narrative fallback logic: prefer narrativeExcerpt, fall back to originDetails
+  const displayExcerpt = (() => {
+    if (palette.narrativeExcerpt?.trim()) return palette.narrativeExcerpt;
+    const od = palette.originDetails;
+    if (!od) return null;
+    switch (palette.origin) {
+      case 'Moment': return od.momentText?.trim() || null;
+      case 'Fragrance': return od.fragranceName?.trim() || null;
+      case 'Music': return od.musicName?.trim() || null;
+      case 'Photo': return od.photoSourceNote?.trim() || null;
+      default: return null;
+    }
+  })();
+
   return (
     <Link href={`/palette/${palette._id}`} className="block h-full">
       <motion.div
@@ -53,17 +74,19 @@ export default function PaletteCard({ palette }: PaletteCardProps) {
             <h3 className="font-display font-bold text-lg text-black/90 leading-tight">
               {palette.name}
             </h3>
-            <span 
+            <span
               className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider whitespace-nowrap"
               style={{ backgroundColor: originStyles.bg, color: originStyles.text }}
             >
               {palette.origin}
             </span>
           </div>
-          
-          <p className="font-serif italic text-sm text-black/60 line-clamp-2 mt-auto">
-            &ldquo;{palette.narrativeExcerpt}&rdquo;
-          </p>
+
+          {displayExcerpt && (
+            <p className="font-serif italic text-sm text-black/60 line-clamp-2 mt-auto">
+              &ldquo;{displayExcerpt}&rdquo;
+            </p>
+          )}
         </div>
       </motion.div>
     </Link>
