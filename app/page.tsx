@@ -39,6 +39,11 @@ export default function Page() {
             </Show>
             <Show when="signed-in">
               <span className="text-sm font-medium text-black/60">{user?.firstName}</span>
+              <Link href="/dashboard">
+                <button className="bg-transparent border border-[#111111] text-[#111111] px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/5 transition-colors">
+                  Dashboard
+                </button>
+              </Link>
               <UserButton />
             </Show>
           </div>
@@ -74,9 +79,19 @@ export default function Page() {
                   </Link>
                 </Show>
                 <Show when="signed-in">
-                  <div className="flex items-center gap-3 w-full py-2">
-                    <span className="text-sm font-medium text-black/60">{user?.firstName}</span>
-                    <UserButton />
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center gap-3 w-full py-2">
+                      <span className="text-sm font-medium text-black/60">{user?.firstName}</span>
+                      <UserButton />
+                    </div>
+                    <Link href="/dashboard">
+                      <button
+                        className="w-full bg-[#111111] text-white px-6 py-2.5 rounded-full text-sm font-medium hover:bg-black/80 transition-colors"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                      >
+                        Go to dashboard
+                      </button>
+                    </Link>
                   </div>
                 </Show>
               </div>

@@ -9,10 +9,12 @@ import {
   Wind,
   Clock,
 } from "lucide-react";
+import type { SerializedCollection } from "./types";
 
 type PaletteOrigin = "Photo" | "Music" | "Fragrance" | "Moment";
 
 interface CreatePaletteViewProps {
+  collections: SerializedCollection[];
   onBack: () => void;
   onSuccess: () => void;
 }
@@ -43,7 +45,7 @@ function ToggleSwitch({ isOn, onToggle }: { isOn: boolean; onToggle: () => void 
   );
 }
 
-export default function CreatePaletteView({ onBack, onSuccess }: CreatePaletteViewProps) {
+export default function CreatePaletteView({ collections, onBack, onSuccess }: CreatePaletteViewProps) {
   // Color selection state
   const [colorCount, setColorCount] = useState(4);
   const [colors, setColors] = useState<string[]>(Array(6).fill(DEFAULT_COLOR));
@@ -63,6 +65,7 @@ export default function CreatePaletteView({ onBack, onSuccess }: CreatePaletteVi
   // Settings state
   const [isPublished, setIsPublished] = useState(false);
   const [addToCollection, setAddToCollection] = useState(false);
+  const [selectedCollectionId, setSelectedCollectionId] = useState("");
 
   // Form state
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -136,6 +139,7 @@ export default function CreatePaletteView({ onBack, onSuccess }: CreatePaletteVi
           colors: colors.slice(0, colorCount),
           origin: selectedOrigin,
           isPublished,
+          collectionId: addToCollection && selectedCollectionId ? selectedCollectionId : undefined,
           originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
         }),
       });
@@ -435,11 +439,24 @@ export default function CreatePaletteView({ onBack, onSuccess }: CreatePaletteVi
                   transition={{ duration: 0.15 }}
                   className="overflow-hidden"
                 >
-                  <select className="mt-3 w-full border border-[#E0DCD4] rounded-xl px-4 py-3 text-sm font-medium text-black/60 bg-white focus:outline-none focus:border-black/30 transition-colors appearance-none">
-                    <option value="">Select a collection…</option>
-                    <option value="placeholder-1">Travel Tones</option>
-                    <option value="placeholder-2">Kitchen Moods</option>
-                  </select>
+                  {collections.length > 0 ? (
+                    <select
+                      value={selectedCollectionId}
+                      onChange={(e) => setSelectedCollectionId(e.target.value)}
+                      className="mt-3 w-full border border-[#E0DCD4] rounded-xl px-4 py-3 text-sm font-medium text-black/60 bg-white focus:outline-none focus:border-black/30 transition-colors appearance-none"
+                    >
+                      <option value="">Select a collection…</option>
+                      {collections.map((collection) => (
+                        <option key={collection._id} value={collection._id}>
+                          {collection.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="mt-3 text-xs text-black/40">
+                      No collections yet. Create one in the Collections view first.
+                    </p>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>

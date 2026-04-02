@@ -236,6 +236,7 @@ export default function DashboardPage() {
             className="w-full"
           >
             <CreatePaletteView
+              collections={collections}
               onBack={() => setActiveView("dashboard")}
               onSuccess={handleCreateSuccess}
             />

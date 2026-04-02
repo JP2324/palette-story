@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server"
 import { auth } from "@clerk/nextjs/server"
-import { getPalettesCollection, type PaletteOrigin } from "@/lib/db/models"
+import { ObjectId } from "mongodb"
+import {
+  getCollectionsCollection,
+  getPalettesCollection,
+  type PaletteOrigin,
+} from "@/lib/db/models"
 
 export async function GET() {
   try {
@@ -101,8 +106,58 @@ export async function POST(request: Request) {
       updatedAt: now,
     }
 
-    const collection = await getPalettesCollection()
-    const result = await collection.insertOne(document)
+    const palettesCollection = await getPalettesCollection()
+    const result = await palettesCollection.insertOne(document)
+
+    if (typeof body.collectionId === "string" && ObjectId.isValid(body.collectionId)) {
+      const collectionsCollection = await getCollectionsCollection()
+      const existingCollection = await collectionsCollection.findOne({
+        _id: new ObjectId(body.collectionId),
+        clerkId: userId,
+      })
+
+      if (existingCollection) {
+        const insertedPaletteId = result.insertedId.toString()
+        const currentPaletteIds = existingCollection.paletteIds ?? []
+        const nextPaletteIds = currentPaletteIds.includes(insertedPaletteId)
+          ? currentPaletteIds
+          : [...currentPaletteIds, insertedPaletteId]
+
+        const previewPaletteIds = nextPaletteIds
+          .slice(0, 3)
+          .filter((paletteId) => ObjectId.isValid(paletteId))
+        let previewColors: string[] = []
+
+        if (previewPaletteIds.length > 0) {
+          const previewDocuments = await palettesCollection
+            .find({
+              clerkId: userId,
+              _id: { $in: previewPaletteIds.map((paletteId) => new ObjectId(paletteId)) },
+            })
+            .project({ colors: 1 })
+            .toArray()
+
+          const previewById = new Map(
+            previewDocuments.map((doc) => [doc._id?.toString(), doc.colors?.[0]])
+          )
+
+          previewColors = previewPaletteIds
+            .map((paletteId) => previewById.get(paletteId))
+            .filter((color): color is string => typeof color === "string")
+        }
+
+        await collectionsCollection.updateOne(
+          { _id: existingCollection._id },
+          {
+            $set: {
+              paletteIds: nextPaletteIds,
+              previewColors,
+              updatedAt: now,
+            },
+          }
+        )
+      }
+    }
 
     return NextResponse.json(
       { _id: result.insertedId.toString(), success: true },
