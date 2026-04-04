@@ -13,8 +13,7 @@ interface CollectionDetailViewProps {
   openMenuCardId: string | null;
   onTogglePaletteMenu: (cardId: string) => void;
   onClosePaletteMenu: (cardId: string) => void;
-  onDeletePalette: (paletteId: string) => Promise<void>;
-  deletingPaletteId: string | null;
+  onRequestDeletePalette: (paletteId: string) => void;
   isMenuDisabled: boolean;
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
@@ -27,8 +26,7 @@ export default function CollectionDetailView({
   openMenuCardId,
   onTogglePaletteMenu,
   onClosePaletteMenu,
-  onDeletePalette,
-  deletingPaletteId,
+  onRequestDeletePalette,
   isMenuDisabled,
   paletteErrors,
   onPaletteInteraction,
@@ -73,8 +71,7 @@ export default function CollectionDetailView({
                   openMenuCardId={openMenuCardId}
                   onTogglePaletteMenu={onTogglePaletteMenu}
                   onClosePaletteMenu={onClosePaletteMenu}
-                  onDeletePalette={onDeletePalette}
-                  isDeleting={deletingPaletteId === palette._id}
+                  onRequestDeletePalette={onRequestDeletePalette}
                   isMenuDisabled={isMenuDisabled}
                   errorMessage={paletteErrors[palette._id]}
                   onPaletteInteraction={onPaletteInteraction}

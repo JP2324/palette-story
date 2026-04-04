@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
+import { Trash2 } from 'lucide-react';
 import Sidebar, { ActiveView as SidebarActiveView } from '@/components/dashboard/Sidebar';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import RecentPalettes from '@/components/dashboard/RecentPalettes';
@@ -15,6 +17,143 @@ import type { SerializedPalette, SerializedCollection } from '@/components/dashb
 
 type DashboardView = SidebarActiveView | "collection-detail";
 const DELETE_ERROR_MESSAGE = "Failed to delete. Please try again later.";
+const DELETE_OVERLAY_EXIT_MS = 150;
+
+type DeletePaletteOverlayProps = {
+  isOpen: boolean;
+  isDeleting: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+function DeletePaletteOverlay({
+  isOpen,
+  isDeleting,
+  onCancel,
+  onConfirm,
+}: DeletePaletteOverlayProps) {
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") {
+      return;
+    }
+
+    const previousActiveElement =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+
+    const getFocusableButtons = () =>
+      [cancelButtonRef.current, deleteButtonRef.current].filter(
+        (button): button is HTMLButtonElement => button !== null
+      );
+
+    document.body.style.overflow = "hidden";
+    cancelButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const focusableButtons = getFocusableButtons();
+      if (focusableButtons.length === 0) {
+        return;
+      }
+
+      const currentIndex = focusableButtons.indexOf(document.activeElement as HTMLButtonElement);
+      event.preventDefault();
+
+      const nextIndex = event.shiftKey
+        ? currentIndex <= 0
+          ? focusableButtons.length - 1
+          : currentIndex - 1
+        : currentIndex === -1 || currentIndex === focusableButtons.length - 1
+          ? 0
+          : currentIndex + 1;
+
+      focusableButtons[nextIndex].focus();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      previousActiveElement?.focus();
+    };
+  }, [isOpen]);
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return ReactDOM.createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4 backdrop-blur-md"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-palette-title"
+            aria-describedby="delete-palette-description"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="w-full max-w-[320px] rounded-2xl border border-white/10 bg-[#111111] p-6 text-center shadow-sm"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/5">
+              <Trash2 className="h-7 w-7 text-[#E2B6B3]" />
+            </div>
+
+            <h2
+              id="delete-palette-title"
+              className="font-display font-bold text-2xl text-white"
+            >
+              Delete palette?
+            </h2>
+            <p
+              id="delete-palette-description"
+              className="mt-2 text-sm text-white/50"
+            >
+              This can&apos;t be undone.
+            </p>
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                ref={cancelButtonRef}
+                type="button"
+                onClick={onCancel}
+                disabled={isDeleting}
+                className="rounded-full border border-white/10 px-4 py-2.5 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                ref={deleteButtonRef}
+                type="button"
+                onClick={onConfirm}
+                disabled={isDeleting}
+                className="rounded-full bg-[#E2B6B3] px-4 py-2.5 text-sm font-medium text-[#5C3835] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isDeleting ? "Deleting…" : "Delete"}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
 
 function buildCollectionsAfterPaletteDelete(
   currentCollections: SerializedCollection[],
@@ -48,6 +187,7 @@ export default function DashboardPage() {
   const [activeView, setActiveView] = useState<DashboardView>("dashboard");
   const mainRef = useRef<HTMLElement>(null);
   const paletteErrorTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const deleteOverlayTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const palettesRef = useRef<SerializedPalette[]>([]);
 
   const [palettes, setPalettes] = useState<SerializedPalette[]>([]);
@@ -57,6 +197,7 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [openMenuCardId, setOpenMenuCardId] = useState<string | null>(null);
   const [deletingPaletteId, setDeletingPaletteId] = useState<string | null>(null);
+  const [pendingDeletePaletteId, setPendingDeletePaletteId] = useState<string | null>(null);
   const [paletteErrors, setPaletteErrors] = useState<Record<string, string>>({});
 
   const fetchData = useCallback(async () => {
@@ -122,6 +263,9 @@ export default function DashboardPage() {
   useEffect(() => {
     return () => {
       Object.values(paletteErrorTimeoutsRef.current).forEach((timeoutId) => clearTimeout(timeoutId));
+      if (deleteOverlayTimeoutRef.current) {
+        clearTimeout(deleteOverlayTimeoutRef.current);
+      }
     };
   }, []);
 
@@ -195,7 +339,43 @@ export default function DashboardPage() {
     clearPaletteError(paletteId);
   }, [clearPaletteError]);
 
-  const handleDeletePalette = useCallback(async (paletteId: string) => {
+  const closeDeleteOverlay = useCallback((onAfterClose?: () => void) => {
+    setPendingDeletePaletteId(null);
+
+    if (deleteOverlayTimeoutRef.current) {
+      clearTimeout(deleteOverlayTimeoutRef.current);
+      deleteOverlayTimeoutRef.current = null;
+    }
+
+    if (onAfterClose) {
+      deleteOverlayTimeoutRef.current = setTimeout(() => {
+        onAfterClose();
+        deleteOverlayTimeoutRef.current = null;
+      }, DELETE_OVERLAY_EXIT_MS);
+    }
+  }, []);
+
+  const handleRequestDeletePalette = useCallback((paletteId: string) => {
+    clearPaletteError(paletteId);
+    setOpenMenuCardId(null);
+    setPendingDeletePaletteId(paletteId);
+  }, [clearPaletteError]);
+
+  const handleCancelDeletePalette = useCallback(() => {
+    if (deletingPaletteId !== null) {
+      return;
+    }
+
+    closeDeleteOverlay();
+  }, [closeDeleteOverlay, deletingPaletteId]);
+
+  const handleConfirmDeletePalette = useCallback(async () => {
+    const paletteId = pendingDeletePaletteId;
+
+    if (!paletteId) {
+      return;
+    }
+
     clearPaletteError(paletteId);
     setDeletingPaletteId(paletteId);
 
@@ -217,20 +397,26 @@ export default function DashboardPage() {
       }
 
       const remainingPalettes = palettesRef.current.filter((palette) => palette._id !== paletteId);
-      setPalettes(remainingPalettes);
-      setCollections((currentCollections) =>
-        buildCollectionsAfterPaletteDelete(currentCollections, remainingPalettes, paletteId)
-      );
-      setOpenMenuCardId(null);
-      clearPaletteError(paletteId);
+      closeDeleteOverlay(() => {
+        setPalettes(remainingPalettes);
+        setCollections((currentCollections) =>
+          buildCollectionsAfterPaletteDelete(currentCollections, remainingPalettes, paletteId)
+        );
+        clearPaletteError(paletteId);
+        setDeletingPaletteId((currentPaletteId) =>
+          currentPaletteId === paletteId ? null : currentPaletteId
+        );
+      });
     } catch (deleteError) {
       console.error("Failed to delete palette:", deleteError);
-      setOpenMenuCardId(null);
-      showPaletteError(paletteId);
-    } finally {
-      setDeletingPaletteId((currentPaletteId) => (currentPaletteId === paletteId ? null : currentPaletteId));
+      closeDeleteOverlay(() => {
+        showPaletteError(paletteId);
+        setDeletingPaletteId((currentPaletteId) =>
+          currentPaletteId === paletteId ? null : currentPaletteId
+        );
+      });
     }
-  }, [clearPaletteError, showPaletteError]);
+  }, [clearPaletteError, closeDeleteOverlay, pendingDeletePaletteId, showPaletteError]);
 
   const renderContent = () => {
     // Show loading skeleton while data is being fetched
@@ -304,9 +490,8 @@ export default function DashboardPage() {
               openMenuCardId={openMenuCardId}
               onTogglePaletteMenu={handleTogglePaletteMenu}
               onClosePaletteMenu={handleClosePaletteMenu}
-              onDeletePalette={handleDeletePalette}
-              deletingPaletteId={deletingPaletteId}
-              isMenuDisabled={deletingPaletteId !== null}
+              onRequestDeletePalette={handleRequestDeletePalette}
+              isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
             />
@@ -316,9 +501,8 @@ export default function DashboardPage() {
               openMenuCardId={openMenuCardId}
               onTogglePaletteMenu={handleTogglePaletteMenu}
               onClosePaletteMenu={handleClosePaletteMenu}
-              onDeletePalette={handleDeletePalette}
-              deletingPaletteId={deletingPaletteId}
-              isMenuDisabled={deletingPaletteId !== null}
+              onRequestDeletePalette={handleRequestDeletePalette}
+              isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
             />
@@ -350,9 +534,8 @@ export default function DashboardPage() {
               openMenuCardId={openMenuCardId}
               onTogglePaletteMenu={handleTogglePaletteMenu}
               onClosePaletteMenu={handleClosePaletteMenu}
-              onDeletePalette={handleDeletePalette}
-              deletingPaletteId={deletingPaletteId}
-              isMenuDisabled={deletingPaletteId !== null}
+              onRequestDeletePalette={handleRequestDeletePalette}
+              isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
             />
@@ -434,9 +617,8 @@ export default function DashboardPage() {
               openMenuCardId={openMenuCardId}
               onTogglePaletteMenu={handleTogglePaletteMenu}
               onClosePaletteMenu={handleClosePaletteMenu}
-              onDeletePalette={handleDeletePalette}
-              deletingPaletteId={deletingPaletteId}
-              isMenuDisabled={deletingPaletteId !== null}
+              onRequestDeletePalette={handleRequestDeletePalette}
+              isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
             />
@@ -462,6 +644,13 @@ export default function DashboardPage() {
           </AnimatePresence>
         </main>
       </div>
+
+      <DeletePaletteOverlay
+        isOpen={pendingDeletePaletteId !== null}
+        isDeleting={deletingPaletteId !== null}
+        onCancel={handleCancelDeletePalette}
+        onConfirm={handleConfirmDeletePalette}
+      />
     </>
   );
 }

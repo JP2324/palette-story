@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React, { useEffect, useRef } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { MoreHorizontal } from 'lucide-react';
 import type { SerializedPalette } from './types';
@@ -12,8 +12,7 @@ interface PaletteCardProps {
   openMenuCardId: string | null;
   onTogglePaletteMenu: (cardId: string) => void;
   onClosePaletteMenu: (cardId: string) => void;
-  onDeletePalette: (paletteId: string) => Promise<void>;
-  isDeleting: boolean;
+  onRequestDeletePalette: (paletteId: string) => void;
   isMenuDisabled: boolean;
   errorMessage?: string;
   onPaletteInteraction: (paletteId: string) => void;
@@ -25,13 +24,11 @@ export default function PaletteCard({
   openMenuCardId,
   onTogglePaletteMenu,
   onClosePaletteMenu,
-  onDeletePalette,
-  isDeleting,
+  onRequestDeletePalette,
   isMenuDisabled,
   errorMessage,
   onPaletteInteraction,
 }: PaletteCardProps) {
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const isMenuOpen = openMenuCardId === cardId;
 
@@ -62,7 +59,7 @@ export default function PaletteCard({
   })();
 
   useEffect(() => {
-    if (!isMenuOpen || isDeleting) {
+    if (!isMenuOpen) {
       return;
     }
 
@@ -77,13 +74,7 @@ export default function PaletteCard({
     return () => {
       document.removeEventListener('mousedown', handleMouseDown);
     };
-  }, [cardId, isDeleting, isMenuOpen, onClosePaletteMenu]);
-
-  useEffect(() => {
-    if (!isMenuOpen) {
-      setIsConfirmingDelete(false);
-    }
-  }, [isMenuOpen]);
+  }, [cardId, isMenuOpen, onClosePaletteMenu]);
 
   const handleCardInteraction = () => {
     if (errorMessage) {
@@ -94,10 +85,6 @@ export default function PaletteCard({
   const handleMenuToggle = () => {
     handleCardInteraction();
     onTogglePaletteMenu(cardId);
-  };
-
-  const handleDeleteConfirm = async () => {
-    await onDeletePalette(palette._id);
   };
 
   return (
@@ -153,29 +140,15 @@ export default function PaletteCard({
         <MoreHorizontal className="h-4 w-4" />
       </button>
 
-      {isMenuOpen && (
-        <div className="absolute top-12 right-3 z-30 w-40 rounded-xl border border-black/10 bg-white p-1.5 shadow-[0_16px_30px_rgba(0,0,0,0.12)]">
-          {isConfirmingDelete ? (
-            <div className="space-y-1">
-              <p className="px-3 py-2 text-xs font-medium text-black/60">Are you sure?</p>
-              <button
-                type="button"
-                onClick={handleDeleteConfirm}
-                disabled={isDeleting}
-                className="flex w-full items-center justify-start rounded-lg px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:text-red-400"
-              >
-                {isDeleting ? "Deleting…" : "Yes, delete"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setIsConfirmingDelete(false)}
-                disabled={isDeleting}
-                className="flex w-full items-center justify-start rounded-lg px-3 py-2 text-sm font-medium text-black/60 transition hover:bg-black/5 disabled:cursor-not-allowed disabled:text-black/30"
-              >
-                Cancel
-              </button>
-            </div>
-          ) : (
+      <AnimatePresence>
+        {isMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -2 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            className="absolute top-12 right-3 z-30 w-40 rounded-2xl border border-white/10 bg-[#111111] p-1.5 shadow-sm"
+          >
             <div className="space-y-1">
               <button
                 type="button"
@@ -183,21 +156,24 @@ export default function PaletteCard({
                   console.log("Edit palette", palette._id);
                   onClosePaletteMenu(cardId);
                 }}
-                className="flex w-full items-center justify-start rounded-lg px-3 py-2 text-sm font-medium text-black/70 transition hover:bg-black/5"
+                className="flex w-full items-center justify-start rounded-xl px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
               >
                 Edit
               </button>
               <button
                 type="button"
-                onClick={() => setIsConfirmingDelete(true)}
-                className="flex w-full items-center justify-start rounded-lg px-3 py-2 text-sm font-medium text-red-600 transition hover:bg-red-50"
+                onClick={() => {
+                  onClosePaletteMenu(cardId);
+                  onRequestDeletePalette(palette._id);
+                }}
+                className="flex w-full items-center justify-start rounded-xl px-3 py-2 text-sm font-medium text-[#E2B6B3] transition hover:bg-white/5 hover:text-white"
               >
                 Delete
               </button>
             </div>
-          )}
-        </div>
-      )}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {errorMessage && (
         <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 rounded-xl border border-red-200 bg-red-50/95 px-3 py-2 text-xs font-medium text-red-700 shadow-sm">
