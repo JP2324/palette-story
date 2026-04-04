@@ -14,16 +14,50 @@ import CollectionDetailView from '@/components/dashboard/CollectionDetailView';
 import type { SerializedPalette, SerializedCollection } from '@/components/dashboard/types';
 
 type DashboardView = SidebarActiveView | "collection-detail";
+const DELETE_ERROR_MESSAGE = "Failed to delete. Please try again later.";
+
+function buildCollectionsAfterPaletteDelete(
+  currentCollections: SerializedCollection[],
+  remainingPalettes: SerializedPalette[],
+  deletedPaletteId: string
+) {
+  const previewColorByPaletteId = new Map(
+    remainingPalettes.map((palette) => [palette._id, palette.colors[0]])
+  );
+
+  return currentCollections.map((collection) => {
+    if (!collection.paletteIds.includes(deletedPaletteId)) {
+      return collection;
+    }
+
+    const nextPaletteIds = collection.paletteIds.filter((paletteId) => paletteId !== deletedPaletteId);
+    const previewColors = nextPaletteIds
+      .slice(0, 3)
+      .map((paletteId) => previewColorByPaletteId.get(paletteId))
+      .filter((color): color is string => typeof color === "string");
+
+    return {
+      ...collection,
+      paletteIds: nextPaletteIds,
+      previewColors,
+    };
+  });
+}
 
 export default function DashboardPage() {
   const [activeView, setActiveView] = useState<DashboardView>("dashboard");
   const mainRef = useRef<HTMLElement>(null);
+  const paletteErrorTimeoutsRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const palettesRef = useRef<SerializedPalette[]>([]);
 
   const [palettes, setPalettes] = useState<SerializedPalette[]>([]);
   const [collections, setCollections] = useState<SerializedCollection[]>([]);
   const [selectedCollection, setSelectedCollection] = useState<SerializedCollection | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [openMenuCardId, setOpenMenuCardId] = useState<string | null>(null);
+  const [deletingPaletteId, setDeletingPaletteId] = useState<string | null>(null);
+  const [paletteErrors, setPaletteErrors] = useState<Record<string, string>>({});
 
   const fetchData = useCallback(async () => {
     try {
@@ -56,6 +90,10 @@ export default function DashboardPage() {
   }, [fetchData]);
 
   useEffect(() => {
+    palettesRef.current = palettes;
+  }, [palettes]);
+
+  useEffect(() => {
     // Fulfill exact window scrolling requirement plus the container scrolling for the CSS layout
     window.scrollTo({ top: 0, behavior: "smooth" });
     mainRef.current?.scrollTo({ top: 0, behavior: "smooth" });
@@ -81,6 +119,56 @@ export default function DashboardPage() {
     }
   }, [activeView, collections, selectedCollection]);
 
+  useEffect(() => {
+    return () => {
+      Object.values(paletteErrorTimeoutsRef.current).forEach((timeoutId) => clearTimeout(timeoutId));
+    };
+  }, []);
+
+  const clearPaletteError = useCallback((paletteId: string) => {
+    const timeoutId = paletteErrorTimeoutsRef.current[paletteId];
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      delete paletteErrorTimeoutsRef.current[paletteId];
+    }
+
+    setPaletteErrors((currentErrors) => {
+      if (!(paletteId in currentErrors)) {
+        return currentErrors;
+      }
+
+      const nextErrors = { ...currentErrors };
+      delete nextErrors[paletteId];
+      return nextErrors;
+    });
+  }, []);
+
+  const showPaletteError = useCallback((paletteId: string) => {
+    const existingTimeoutId = paletteErrorTimeoutsRef.current[paletteId];
+    if (existingTimeoutId) {
+      clearTimeout(existingTimeoutId);
+    }
+
+    setPaletteErrors((currentErrors) => ({
+      ...currentErrors,
+      [paletteId]: DELETE_ERROR_MESSAGE,
+    }));
+
+    paletteErrorTimeoutsRef.current[paletteId] = setTimeout(() => {
+      setPaletteErrors((currentErrors) => {
+        if (!(paletteId in currentErrors)) {
+          return currentErrors;
+        }
+
+        const nextErrors = { ...currentErrors };
+        delete nextErrors[paletteId];
+        return nextErrors;
+      });
+
+      delete paletteErrorTimeoutsRef.current[paletteId];
+    }, 4000);
+  }, []);
+
   const handleCreateSuccess = () => {
     setActiveView("dashboard");
     fetchData();
@@ -94,6 +182,55 @@ export default function DashboardPage() {
   const handleSidebarViewChange = (view: SidebarActiveView) => {
     setActiveView(view);
   };
+
+  const handleTogglePaletteMenu = useCallback((cardId: string) => {
+    setOpenMenuCardId((currentCardId) => (currentCardId === cardId ? null : cardId));
+  }, []);
+
+  const handleClosePaletteMenu = useCallback((cardId: string) => {
+    setOpenMenuCardId((currentCardId) => (currentCardId === cardId ? null : currentCardId));
+  }, []);
+
+  const handlePaletteInteraction = useCallback((paletteId: string) => {
+    clearPaletteError(paletteId);
+  }, [clearPaletteError]);
+
+  const handleDeletePalette = useCallback(async (paletteId: string) => {
+    clearPaletteError(paletteId);
+    setDeletingPaletteId(paletteId);
+
+    try {
+      const response = await fetch(`/api/palettes?id=${encodeURIComponent(paletteId)}`, {
+        method: "DELETE",
+      });
+
+      let payload: { success?: boolean } | null = null;
+
+      try {
+        payload = await response.json();
+      } catch {
+        payload = null;
+      }
+
+      if (!response.ok || payload?.success !== true) {
+        throw new Error("Palette delete failed");
+      }
+
+      const remainingPalettes = palettesRef.current.filter((palette) => palette._id !== paletteId);
+      setPalettes(remainingPalettes);
+      setCollections((currentCollections) =>
+        buildCollectionsAfterPaletteDelete(currentCollections, remainingPalettes, paletteId)
+      );
+      setOpenMenuCardId(null);
+      clearPaletteError(paletteId);
+    } catch (deleteError) {
+      console.error("Failed to delete palette:", deleteError);
+      setOpenMenuCardId(null);
+      showPaletteError(paletteId);
+    } finally {
+      setDeletingPaletteId((currentPaletteId) => (currentPaletteId === paletteId ? null : currentPaletteId));
+    }
+  }, [clearPaletteError, showPaletteError]);
 
   const renderContent = () => {
     // Show loading skeleton while data is being fetched
@@ -161,8 +298,30 @@ export default function DashboardPage() {
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="pb-32 md:pb-24 pt-4 md:pt-8 flex flex-col gap-12 md:gap-16 max-w-[1600px] mx-auto w-full"
           >
-            <RecentPalettes palettes={palettes} onSeeAll={() => setActiveView("library")} />
-            <PaletteGrid palettes={palettes} setActiveView={setActiveView} />
+            <RecentPalettes
+              palettes={palettes}
+              onSeeAll={() => setActiveView("library")}
+              openMenuCardId={openMenuCardId}
+              onTogglePaletteMenu={handleTogglePaletteMenu}
+              onClosePaletteMenu={handleClosePaletteMenu}
+              onDeletePalette={handleDeletePalette}
+              deletingPaletteId={deletingPaletteId}
+              isMenuDisabled={deletingPaletteId !== null}
+              paletteErrors={paletteErrors}
+              onPaletteInteraction={handlePaletteInteraction}
+            />
+            <PaletteGrid
+              palettes={palettes}
+              setActiveView={setActiveView}
+              openMenuCardId={openMenuCardId}
+              onTogglePaletteMenu={handleTogglePaletteMenu}
+              onClosePaletteMenu={handleClosePaletteMenu}
+              onDeletePalette={handleDeletePalette}
+              deletingPaletteId={deletingPaletteId}
+              isMenuDisabled={deletingPaletteId !== null}
+              paletteErrors={paletteErrors}
+              onPaletteInteraction={handlePaletteInteraction}
+            />
             <CollectionsRow
               collections={collections}
               palettes={palettes}
@@ -185,7 +344,18 @@ export default function DashboardPage() {
             <div className="px-4 md:px-8 mb-2">
               <h2 className="font-display font-bold text-4xl md:text-5xl text-black/90">Your Library</h2>
             </div>
-            <PaletteGrid palettes={palettes} setActiveView={setActiveView} />
+            <PaletteGrid
+              palettes={palettes}
+              setActiveView={setActiveView}
+              openMenuCardId={openMenuCardId}
+              onTogglePaletteMenu={handleTogglePaletteMenu}
+              onClosePaletteMenu={handleClosePaletteMenu}
+              onDeletePalette={handleDeletePalette}
+              deletingPaletteId={deletingPaletteId}
+              isMenuDisabled={deletingPaletteId !== null}
+              paletteErrors={paletteErrors}
+              onPaletteInteraction={handlePaletteInteraction}
+            />
           </motion.div>
         );
 
@@ -261,6 +431,14 @@ export default function DashboardPage() {
               collection={selectedCollection}
               palettes={palettes}
               onBack={() => setActiveView("collections")}
+              openMenuCardId={openMenuCardId}
+              onTogglePaletteMenu={handleTogglePaletteMenu}
+              onClosePaletteMenu={handleClosePaletteMenu}
+              onDeletePalette={handleDeletePalette}
+              deletingPaletteId={deletingPaletteId}
+              isMenuDisabled={deletingPaletteId !== null}
+              paletteErrors={paletteErrors}
+              onPaletteInteraction={handlePaletteInteraction}
             />
           </motion.div>
         );

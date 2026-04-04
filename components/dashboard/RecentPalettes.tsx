@@ -8,9 +8,28 @@ import type { SerializedPalette } from './types';
 interface RecentPalettesProps {
   palettes: SerializedPalette[];
   onSeeAll: () => void;
+  openMenuCardId: string | null;
+  onTogglePaletteMenu: (cardId: string) => void;
+  onClosePaletteMenu: (cardId: string) => void;
+  onDeletePalette: (paletteId: string) => Promise<void>;
+  deletingPaletteId: string | null;
+  isMenuDisabled: boolean;
+  paletteErrors: Record<string, string>;
+  onPaletteInteraction: (paletteId: string) => void;
 }
 
-export default function RecentPalettes({ palettes, onSeeAll }: RecentPalettesProps) {
+export default function RecentPalettes({
+  palettes,
+  onSeeAll,
+  openMenuCardId,
+  onTogglePaletteMenu,
+  onClosePaletteMenu,
+  onDeletePalette,
+  deletingPaletteId,
+  isMenuDisabled,
+  paletteErrors,
+  onPaletteInteraction,
+}: RecentPalettesProps) {
   // Sort by createdAt descending and take top 3
   const recentPalettes = [...palettes]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
@@ -52,7 +71,18 @@ export default function RecentPalettes({ palettes, onSeeAll }: RecentPalettesPro
       <div className="flex overflow-x-auto hide-scrollbar gap-4 md:gap-6 px-4 md:px-8 pb-8 snap-x">
         {recentPalettes.map((palette) => (
           <div key={palette._id} className="w-[240px] md:w-[280px] shrink-0 snap-start h-[260px]">
-            <PaletteCard palette={palette as React.ComponentProps<typeof PaletteCard>["palette"]} />
+            <PaletteCard
+              palette={palette}
+              cardId={`recent-${palette._id}`}
+              openMenuCardId={openMenuCardId}
+              onTogglePaletteMenu={onTogglePaletteMenu}
+              onClosePaletteMenu={onClosePaletteMenu}
+              onDeletePalette={onDeletePalette}
+              isDeleting={deletingPaletteId === palette._id}
+              isMenuDisabled={isMenuDisabled}
+              errorMessage={paletteErrors[palette._id]}
+              onPaletteInteraction={onPaletteInteraction}
+            />
           </div>
         ))}
       </div>

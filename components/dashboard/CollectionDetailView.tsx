@@ -10,12 +10,28 @@ interface CollectionDetailViewProps {
   collection: SerializedCollection;
   palettes: SerializedPalette[];
   onBack: () => void;
+  openMenuCardId: string | null;
+  onTogglePaletteMenu: (cardId: string) => void;
+  onClosePaletteMenu: (cardId: string) => void;
+  onDeletePalette: (paletteId: string) => Promise<void>;
+  deletingPaletteId: string | null;
+  isMenuDisabled: boolean;
+  paletteErrors: Record<string, string>;
+  onPaletteInteraction: (paletteId: string) => void;
 }
 
 export default function CollectionDetailView({
   collection,
   palettes,
   onBack,
+  openMenuCardId,
+  onTogglePaletteMenu,
+  onClosePaletteMenu,
+  onDeletePalette,
+  deletingPaletteId,
+  isMenuDisabled,
+  paletteErrors,
+  onPaletteInteraction,
 }: CollectionDetailViewProps) {
   const paletteIds = new Set(collection.paletteIds);
   const collectionPalettes = palettes.filter((palette) => paletteIds.has(palette._id));
@@ -52,7 +68,16 @@ export default function CollectionDetailView({
             {collectionPalettes.map((palette) => (
               <div key={palette._id} className="h-[280px]">
                 <PaletteCard
-                  palette={palette as React.ComponentProps<typeof PaletteCard>["palette"]}
+                  palette={palette}
+                  cardId={`collection-${collection._id}-${palette._id}`}
+                  openMenuCardId={openMenuCardId}
+                  onTogglePaletteMenu={onTogglePaletteMenu}
+                  onClosePaletteMenu={onClosePaletteMenu}
+                  onDeletePalette={onDeletePalette}
+                  isDeleting={deletingPaletteId === palette._id}
+                  isMenuDisabled={isMenuDisabled}
+                  errorMessage={paletteErrors[palette._id]}
+                  onPaletteInteraction={onPaletteInteraction}
                 />
               </div>
             ))}
