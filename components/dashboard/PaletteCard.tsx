@@ -2,7 +2,6 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { MoreHorizontal } from 'lucide-react';
 import AddToCollectionDialog from './AddToCollectionDialog';
@@ -18,6 +17,7 @@ interface PaletteCardProps {
   isMenuDisabled: boolean;
   errorMessage?: string;
   onPaletteInteraction: (paletteId: string) => void;
+  onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
 }
 
 export default function PaletteCard({
@@ -30,6 +30,7 @@ export default function PaletteCard({
   isMenuDisabled,
   errorMessage,
   onPaletteInteraction,
+  onAddToCollectionSuccess,
 }: PaletteCardProps) {
   const router = useRouter();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -278,13 +279,7 @@ export default function PaletteCard({
       className="relative h-full"
       onMouseDownCapture={handleCardInteraction}
     >
-      {isRenaming ? (
-        <div className="block h-full">{cardContent}</div>
-      ) : (
-        <Link href={`/palette/${palette._id}`} className="block h-full">
-          {cardContent}
-        </Link>
-      )}
+      <div className="block h-full">{cardContent}</div>
 
       <button
         type="button"
@@ -362,6 +357,7 @@ export default function PaletteCard({
         isOpen={isAddToCollectionOpen}
         paletteId={palette._id}
         onClose={() => setIsAddToCollectionOpen(false)}
+        onSuccess={(collectionId) => onAddToCollectionSuccess(palette, collectionId)}
       />
     </div>
   );

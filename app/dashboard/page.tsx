@@ -183,6 +183,36 @@ function buildCollectionsAfterPaletteDelete(
   });
 }
 
+function buildCollectionsAfterPaletteAdd(
+  currentCollections: SerializedCollection[],
+  currentPalettes: SerializedPalette[],
+  addedPalette: SerializedPalette,
+  collectionId: string
+) {
+  const previewColorByPaletteId = new Map(
+    currentPalettes.map((palette) => [palette._id, palette.colors[0]])
+  );
+  previewColorByPaletteId.set(addedPalette._id, addedPalette.colors[0]);
+
+  return currentCollections.map((collection) => {
+    if (collection._id !== collectionId || collection.paletteIds.includes(addedPalette._id)) {
+      return collection;
+    }
+
+    const nextPaletteIds = [...collection.paletteIds, addedPalette._id];
+    const previewColors = nextPaletteIds
+      .slice(0, 3)
+      .map((paletteId) => previewColorByPaletteId.get(paletteId))
+      .filter((color): color is string => typeof color === "string");
+
+    return {
+      ...collection,
+      paletteIds: nextPaletteIds,
+      previewColors,
+    };
+  });
+}
+
 export default function DashboardPage() {
   const [activeView, setActiveView] = useState<DashboardView>("dashboard");
   const mainRef = useRef<HTMLElement>(null);
@@ -339,6 +369,12 @@ export default function DashboardPage() {
     clearPaletteError(paletteId);
   }, [clearPaletteError]);
 
+  const handleAddToCollectionSuccess = useCallback((palette: SerializedPalette, collectionId: string) => {
+    setCollections((currentCollections) =>
+      buildCollectionsAfterPaletteAdd(currentCollections, palettesRef.current, palette, collectionId)
+    );
+  }, []);
+
   const closeDeleteOverlay = useCallback((onAfterClose?: () => void) => {
     setPendingDeletePaletteId(null);
 
@@ -494,6 +530,7 @@ export default function DashboardPage() {
               isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
+              onAddToCollectionSuccess={handleAddToCollectionSuccess}
             />
             <PaletteGrid
               palettes={palettes}
@@ -505,6 +542,7 @@ export default function DashboardPage() {
               isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
+              onAddToCollectionSuccess={handleAddToCollectionSuccess}
             />
             <CollectionsRow
               collections={collections}
@@ -538,6 +576,7 @@ export default function DashboardPage() {
               isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
+              onAddToCollectionSuccess={handleAddToCollectionSuccess}
             />
           </motion.div>
         );
@@ -621,6 +660,7 @@ export default function DashboardPage() {
               isMenuDisabled={deletingPaletteId !== null || pendingDeletePaletteId !== null}
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
+              onAddToCollectionSuccess={handleAddToCollectionSuccess}
             />
           </motion.div>
         );

@@ -17,6 +17,7 @@ interface CollectionDetailViewProps {
   isMenuDisabled: boolean;
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
+  onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
 }
 
 export default function CollectionDetailView({
@@ -30,6 +31,7 @@ export default function CollectionDetailView({
   isMenuDisabled,
   paletteErrors,
   onPaletteInteraction,
+  onAddToCollectionSuccess,
 }: CollectionDetailViewProps) {
   const paletteIds = new Set(collection.paletteIds);
   const collectionPalettes = palettes.filter((palette) => paletteIds.has(palette._id));
@@ -75,6 +77,7 @@ export default function CollectionDetailView({
                   isMenuDisabled={isMenuDisabled}
                   errorMessage={paletteErrors[palette._id]}
                   onPaletteInteraction={onPaletteInteraction}
+                  onAddToCollectionSuccess={onAddToCollectionSuccess}
                 />
               </div>
             ))}

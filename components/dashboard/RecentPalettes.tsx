@@ -15,6 +15,7 @@ interface RecentPalettesProps {
   isMenuDisabled: boolean;
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
+  onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
 }
 
 export default function RecentPalettes({
@@ -27,6 +28,7 @@ export default function RecentPalettes({
   isMenuDisabled,
   paletteErrors,
   onPaletteInteraction,
+  onAddToCollectionSuccess,
 }: RecentPalettesProps) {
   // Sort by createdAt descending and take top 3
   const recentPalettes = [...palettes]
@@ -79,6 +81,7 @@ export default function RecentPalettes({
               isMenuDisabled={isMenuDisabled}
               errorMessage={paletteErrors[palette._id]}
               onPaletteInteraction={onPaletteInteraction}
+              onAddToCollectionSuccess={onAddToCollectionSuccess}
             />
           </div>
         ))}

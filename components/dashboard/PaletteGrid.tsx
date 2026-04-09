@@ -17,6 +17,7 @@ interface PaletteGridProps {
   isMenuDisabled: boolean;
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
+  onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
 }
 
 export default function PaletteGrid({
@@ -29,6 +30,7 @@ export default function PaletteGrid({
   isMenuDisabled,
   paletteErrors,
   onPaletteInteraction,
+  onAddToCollectionSuccess,
 }: PaletteGridProps) {
   if (palettes.length === 0) {
     return (
@@ -71,6 +73,7 @@ export default function PaletteGrid({
               isMenuDisabled={isMenuDisabled}
               errorMessage={paletteErrors[palette._id]}
               onPaletteInteraction={onPaletteInteraction}
+              onAddToCollectionSuccess={onAddToCollectionSuccess}
             />
           </div>
         ))}

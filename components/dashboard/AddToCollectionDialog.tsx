@@ -10,12 +10,14 @@ interface AddToCollectionDialogProps {
   isOpen: boolean;
   paletteId: string;
   onClose: () => void;
+  onSuccess: (collectionId: string) => void;
 }
 
 export default function AddToCollectionDialog({
   isOpen,
   paletteId,
   onClose,
+  onSuccess,
 }: AddToCollectionDialogProps) {
   const [isMounted, setIsMounted] = useState(false);
   const [collections, setCollections] = useState<SerializedCollection[]>([]);
@@ -97,6 +99,7 @@ export default function AddToCollectionDialog({
         throw new Error("Failed to add palette to collection");
       }
 
+      onSuccess(selectedCollectionId);
       onClose();
     } catch (error) {
       console.error("Failed to add palette to collection:", error);
