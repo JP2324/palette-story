@@ -46,6 +46,157 @@ export async function GET() {
 
 const VALID_ORIGINS: PaletteOrigin[] = ["Photo", "Music", "Fragrance", "Moment"]
 const HEX_REGEX = /^#[0-9A-Fa-f]{6}$/
+type PalettesCollection = Awaited<ReturnType<typeof getPalettesCollection>>
+type CollectionsCollection = Awaited<ReturnType<typeof getCollectionsCollection>>
+
+function isRequestRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function getOriginDetails(origin: PaletteOrigin, rawOriginDetails: unknown) {
+  const source = isRequestRecord(rawOriginDetails) ? rawOriginDetails : {}
+  const originDetails: Record<string, string> = {}
+
+  switch (origin) {
+    case "Fragrance":
+      if (typeof source.fragranceName === "string" && source.fragranceName.trim()) {
+        originDetails.fragranceName = source.fragranceName.trim()
+      }
+      break
+    case "Moment":
+      if (typeof source.momentText === "string" && source.momentText.trim()) {
+        originDetails.momentText = source.momentText.trim()
+      }
+      break
+    case "Music":
+      if (typeof source.musicName === "string" && source.musicName.trim()) {
+        originDetails.musicName = source.musicName.trim()
+      }
+      if (typeof source.musicLink === "string" && source.musicLink.trim()) {
+        originDetails.musicLink = source.musicLink.trim()
+      }
+      break
+    case "Photo":
+      if (typeof source.photoSourceNote === "string" && source.photoSourceNote.trim()) {
+        originDetails.photoSourceNote = source.photoSourceNote.trim()
+      }
+      break
+  }
+
+  return originDetails
+}
+
+async function getPreviewColorsForPaletteIds(
+  paletteIds: string[],
+  clerkId: string,
+  palettesCollection: PalettesCollection
+) {
+  const previewPaletteIds = paletteIds
+    .slice(0, 3)
+    .filter((paletteId) => ObjectId.isValid(paletteId))
+
+  if (previewPaletteIds.length === 0) {
+    return []
+  }
+
+  const previewDocuments = await palettesCollection
+    .find({
+      clerkId,
+      _id: { $in: previewPaletteIds.map((paletteId) => new ObjectId(paletteId)) },
+    })
+    .project({ colors: 1 })
+    .toArray()
+
+  const previewById = new Map(
+    previewDocuments.map((doc) => [doc._id?.toString(), doc.colors?.[0]])
+  )
+
+  return previewPaletteIds
+    .map((paletteId) => previewById.get(paletteId))
+    .filter((color): color is string => typeof color === "string")
+}
+
+async function syncPaletteCollectionMembership({
+  paletteId,
+  selectedCollectionId,
+  clerkId,
+  palettesCollection,
+  collectionsCollection,
+  now,
+}: {
+  paletteId: string
+  selectedCollectionId: string | null | undefined
+  clerkId: string
+  palettesCollection: PalettesCollection
+  collectionsCollection: CollectionsCollection
+  now: Date
+}) {
+  const currentCollections = await collectionsCollection
+    .find({
+      clerkId,
+      paletteIds: paletteId,
+    })
+    .toArray()
+
+  let selectedCollection = null
+  if (selectedCollectionId) {
+    selectedCollection = await collectionsCollection.findOne({
+      _id: new ObjectId(selectedCollectionId),
+      clerkId,
+    })
+
+    if (!selectedCollection) {
+      return false
+    }
+  }
+
+  const affectedCollections = new Map(
+    currentCollections.map((collection) => [collection._id?.toString(), collection])
+  )
+
+  if (selectedCollection) {
+    affectedCollections.set(selectedCollection._id?.toString(), selectedCollection)
+  }
+
+  for (const collection of affectedCollections.values()) {
+    if (!collection._id) continue
+
+    const currentPaletteIds = collection.paletteIds ?? []
+    let nextPaletteIds = currentPaletteIds
+
+    if (selectedCollectionId === undefined) {
+      nextPaletteIds = currentPaletteIds
+    } else if (selectedCollectionId && collection._id.toString() === selectedCollectionId) {
+      nextPaletteIds = currentPaletteIds.includes(paletteId)
+        ? currentPaletteIds
+        : [...currentPaletteIds, paletteId]
+    } else {
+      nextPaletteIds = currentPaletteIds.filter((id) => id !== paletteId)
+    }
+
+    const previewColors = await getPreviewColorsForPaletteIds(
+      nextPaletteIds,
+      clerkId,
+      palettesCollection
+    )
+
+    await collectionsCollection.updateOne(
+      {
+        _id: collection._id,
+        clerkId,
+      },
+      {
+        $set: {
+          paletteIds: nextPaletteIds,
+          previewColors,
+          updatedAt: now,
+        },
+      }
+    )
+  }
+
+  return true
+}
 
 export async function POST(request: Request) {
   try {
@@ -168,6 +319,304 @@ export async function POST(request: Request) {
     console.error("Failed to create palette:", error)
     return NextResponse.json(
       { error: "Internal server error" },
+      { status: 500 }
+    )
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const { userId } = await auth()
+    const clerkId = userId
+
+    if (!clerkId) {
+      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 })
+    }
+
+  let body: unknown
+
+  try {
+    body = await request.json()
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Invalid request body" },
+      { status: 400 }
+    )
+  }
+
+  if (!isRequestRecord(body)) {
+    return NextResponse.json(
+      { success: false, error: "Invalid request body" },
+      { status: 400 }
+    )
+  }
+
+  const paletteId = body._id
+
+  if (typeof paletteId !== "string" || !ObjectId.isValid(paletteId)) {
+    return NextResponse.json(
+      { success: false, error: "Invalid palette id" },
+      { status: 400 }
+    )
+  }
+
+  const paletteObjectId = new ObjectId(paletteId)
+
+  if (Array.isArray(body.colors)) {
+    const trimmedName = typeof body.name === "string" ? body.name.trim() : ""
+
+    if (!trimmedName) {
+      return NextResponse.json(
+        { success: false, error: "Name is required" },
+        { status: 400 }
+      )
+    }
+
+    if (body.colors.length < 3 || body.colors.length > 6) {
+      return NextResponse.json(
+        { success: false, error: "Colors must be an array of 3 to 6 hex strings" },
+        { status: 400 }
+      )
+    }
+
+    for (const color of body.colors) {
+      if (typeof color !== "string" || !HEX_REGEX.test(color)) {
+        return NextResponse.json(
+          { success: false, error: `Invalid hex color: ${color}` },
+          { status: 400 }
+        )
+      }
+    }
+
+    if (!VALID_ORIGINS.includes(body.origin as PaletteOrigin)) {
+      return NextResponse.json(
+        { success: false, error: "Origin must be one of: Photo, Music, Fragrance, Moment" },
+        { status: 400 }
+      )
+    }
+
+    const colors = body.colors as string[]
+    const hasCollectionSelection = Object.prototype.hasOwnProperty.call(body, "collectionId")
+    let selectedCollectionId: string | null | undefined
+
+    if (hasCollectionSelection) {
+      selectedCollectionId =
+        typeof body.collectionId === "string" && body.collectionId.trim()
+          ? body.collectionId
+          : null
+
+      if (selectedCollectionId && !ObjectId.isValid(selectedCollectionId)) {
+        return NextResponse.json(
+          { success: false, error: "Invalid collection id" },
+          { status: 400 }
+        )
+      }
+    }
+
+    try {
+      const palettesCollection = await getPalettesCollection()
+      const existingPalette = await palettesCollection.findOne({
+        _id: paletteObjectId,
+        clerkId,
+      })
+
+      if (!existingPalette) {
+        return NextResponse.json(
+          { success: false, error: "Palette not found" },
+          { status: 404 }
+        )
+      }
+
+      const now = new Date()
+      const origin = body.origin as PaletteOrigin
+      const originDetails = getOriginDetails(origin, body.originDetails)
+      const update = Object.keys(originDetails).length > 0
+        ? {
+            $set: {
+              name: trimmedName,
+              colors,
+              origin,
+              originDetails,
+              isPublished: body.isPublished === true,
+              updatedAt: now,
+            },
+          }
+        : {
+            $set: {
+              name: trimmedName,
+              colors,
+              origin,
+              isPublished: body.isPublished === true,
+              updatedAt: now,
+            },
+            $unset: {
+              originDetails: 1 as const,
+            },
+          }
+
+      await palettesCollection.updateOne(
+        {
+          _id: paletteObjectId,
+          clerkId,
+        },
+        update
+      )
+
+      const collectionsCollection = await getCollectionsCollection()
+      const didSyncCollections = await syncPaletteCollectionMembership({
+        paletteId,
+        selectedCollectionId,
+        clerkId,
+        palettesCollection,
+        collectionsCollection,
+        now,
+      })
+
+      if (!didSyncCollections) {
+        return NextResponse.json(
+          { success: false, error: "Collection not found" },
+          { status: 404 }
+        )
+      }
+
+      return NextResponse.json({ success: true }, { status: 200 })
+    } catch (error) {
+      console.error("Failed to update palette:", error)
+      return NextResponse.json(
+        { success: false, error: "Failed to update palette" },
+        { status: 500 }
+      )
+    }
+  }
+
+  if (typeof body.addToCollectionId === "string") {
+    if (!ObjectId.isValid(body.addToCollectionId)) {
+      return NextResponse.json(
+        { success: false, error: "Invalid collection id" },
+        { status: 400 }
+      )
+    }
+
+    try {
+      const palettesCollection = await getPalettesCollection()
+      const existingPalette = await palettesCollection.findOne({
+        _id: paletteObjectId,
+        clerkId,
+      })
+
+      if (!existingPalette) {
+        return NextResponse.json(
+          { success: false, error: "Palette not found" },
+          { status: 404 }
+        )
+      }
+
+      const collectionsCollection = await getCollectionsCollection()
+      const collectionObjectId = new ObjectId(body.addToCollectionId)
+      const existingCollection = await collectionsCollection.findOne({
+        _id: collectionObjectId,
+        clerkId,
+      })
+
+      if (!existingCollection) {
+        return NextResponse.json(
+          { success: false, error: "Collection not found" },
+          { status: 404 }
+        )
+      }
+
+      const currentPaletteIds = existingCollection.paletteIds ?? []
+      const nextPaletteIds = currentPaletteIds.includes(paletteId)
+        ? currentPaletteIds
+        : [...currentPaletteIds, paletteId]
+      const now = new Date()
+      const previewColors = await getPreviewColorsForPaletteIds(
+        nextPaletteIds,
+        clerkId,
+        palettesCollection
+      )
+
+      await collectionsCollection.updateOne(
+        {
+          _id: collectionObjectId,
+          clerkId,
+        },
+        {
+          $addToSet: {
+            paletteIds: paletteId,
+          },
+          $set: {
+            previewColors,
+            updatedAt: now,
+          },
+        }
+      )
+
+      return NextResponse.json({ success: true }, { status: 200 })
+    } catch (error) {
+      console.error("Failed to add palette to collection:", error)
+      return NextResponse.json(
+        { success: false },
+        { status: 500 }
+      )
+    }
+  }
+
+  if (typeof body.name === "string") {
+    const trimmedName = body.name.trim()
+
+    if (!trimmedName) {
+      return NextResponse.json(
+        { success: false, error: "Name is required" },
+        { status: 400 }
+      )
+    }
+
+    try {
+      const palettesCollection = await getPalettesCollection()
+      const existingPalette = await palettesCollection.findOne({
+        _id: paletteObjectId,
+        clerkId,
+      })
+
+      if (!existingPalette) {
+        return NextResponse.json(
+          { success: false, error: "Palette not found" },
+          { status: 404 }
+        )
+      }
+
+      await palettesCollection.updateOne(
+        {
+          _id: paletteObjectId,
+          clerkId,
+        },
+        {
+          $set: {
+            name: trimmedName,
+            updatedAt: new Date(),
+          },
+        }
+      )
+
+      return NextResponse.json({ success: true, name: trimmedName }, { status: 200 })
+    } catch (error) {
+      console.error("Failed to rename palette:", error)
+      return NextResponse.json(
+        { success: false, error: "Failed to rename palette" },
+        { status: 500 }
+      )
+    }
+  }
+
+    return NextResponse.json(
+      { success: false, error: "Unsupported palette update" },
+      { status: 400 }
+    )
+  } catch (error) {
+    console.error("Failed to patch palette:", error)
+    return NextResponse.json(
+      { success: false, error: "Failed to update palette" },
       { status: 500 }
     )
   }

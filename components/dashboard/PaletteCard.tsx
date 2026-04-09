@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { MoreHorizontal } from 'lucide-react';
+import AddToCollectionDialog from './AddToCollectionDialog';
 import type { SerializedPalette } from './types';
 
 interface PaletteCardProps {
@@ -29,8 +31,19 @@ export default function PaletteCard({
   errorMessage,
   onPaletteInteraction,
 }: PaletteCardProps) {
+  const router = useRouter();
   const cardRef = useRef<HTMLDivElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+  const renameErrorTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isRenameSubmittingRef = useRef(false);
+  const cancelRenameRef = useRef(false);
   const isMenuOpen = openMenuCardId === cardId;
+  const [displayName, setDisplayName] = useState(palette.name);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [renameValue, setRenameValue] = useState(palette.name);
+  const [isRenameSubmitting, setIsRenameSubmitting] = useState(false);
+  const [renameError, setRenameError] = useState("");
+  const [isAddToCollectionOpen, setIsAddToCollectionOpen] = useState(false);
 
   const getOriginColor = (origin: SerializedPalette['origin']) => {
     switch (origin) {
@@ -76,6 +89,29 @@ export default function PaletteCard({
     };
   }, [cardId, isMenuOpen, onClosePaletteMenu]);
 
+  useEffect(() => {
+    setDisplayName(palette.name);
+    setRenameValue(palette.name);
+    setIsRenaming(false);
+  }, [palette._id, palette.name]);
+
+  useEffect(() => {
+    if (!isRenaming) {
+      return;
+    }
+
+    renameInputRef.current?.focus();
+    renameInputRef.current?.select();
+  }, [isRenaming]);
+
+  useEffect(() => {
+    return () => {
+      if (renameErrorTimeoutRef.current) {
+        clearTimeout(renameErrorTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const handleCardInteraction = () => {
     if (errorMessage) {
       onPaletteInteraction(palette._id);
@@ -87,47 +123,168 @@ export default function PaletteCard({
     onTogglePaletteMenu(cardId);
   };
 
+  const showRenameError = () => {
+    if (renameErrorTimeoutRef.current) {
+      clearTimeout(renameErrorTimeoutRef.current);
+    }
+
+    setRenameError("Rename failed. Try again.");
+    renameErrorTimeoutRef.current = setTimeout(() => {
+      setRenameError("");
+      renameErrorTimeoutRef.current = null;
+    }, 4000);
+  };
+
+  const startRename = () => {
+    setRenameError("");
+    setRenameValue(displayName);
+    setIsRenaming(true);
+  };
+
+  const cancelRename = () => {
+    cancelRenameRef.current = true;
+    setRenameValue(displayName);
+    setIsRenaming(false);
+  };
+
+  const submitRename = async () => {
+    if (isRenameSubmittingRef.current) {
+      return;
+    }
+
+    const trimmedName = renameValue.trim();
+
+    if (!trimmedName || trimmedName === displayName) {
+      setRenameValue(displayName);
+      setIsRenaming(false);
+      return;
+    }
+
+    isRenameSubmittingRef.current = true;
+    setIsRenameSubmitting(true);
+    setRenameError("");
+
+    try {
+      const response = await fetch("/api/palettes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          _id: palette._id,
+          name: trimmedName,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to rename palette");
+      }
+
+      const data = await response.json();
+      const nextName = typeof data.name === "string" ? data.name : trimmedName;
+
+      setDisplayName(nextName);
+      setRenameValue(nextName);
+      setIsRenaming(false);
+    } catch (error) {
+      console.error("Failed to rename palette:", error);
+      setRenameValue(displayName);
+      setIsRenaming(false);
+      showRenameError();
+    } finally {
+      isRenameSubmittingRef.current = false;
+      setIsRenameSubmitting(false);
+    }
+  };
+
+  const handleRenameBlur = () => {
+    if (cancelRenameRef.current) {
+      cancelRenameRef.current = false;
+      return;
+    }
+
+    submitRename();
+  };
+
+  const titleClassName = "font-display font-bold text-lg text-black/90 leading-tight";
+  const cardContent = (
+    <motion.div
+      whileHover={{ y: -4, boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }}
+      transition={{ type: "spring", stiffness: 300, damping: 20 }}
+      className="bg-white border border-black/5 rounded-2xl overflow-hidden flex flex-col h-full"
+    >
+      {/* Color Strip */}
+      <div className="flex w-full h-20">
+        {palette.colors.map((color, index) => (
+          <div key={index} style={{ backgroundColor: color, flex: 1 }} />
+        ))}
+      </div>
+
+      {/* Info Area */}
+      <div className="p-5 flex flex-col flex-1">
+        <div className="flex justify-between items-start mb-3 gap-2 pr-10">
+          <div className="min-w-0 flex-1">
+            {isRenaming ? (
+              <input
+                ref={renameInputRef}
+                type="text"
+                value={renameValue}
+                onChange={(event) => setRenameValue(event.target.value)}
+                onFocus={(event) => event.currentTarget.select()}
+                onBlur={handleRenameBlur}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    submitRename();
+                  }
+
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    cancelRename();
+                  }
+                }}
+                disabled={isRenameSubmitting}
+                className={`w-full bg-transparent outline-none ${titleClassName} ${
+                  isRenameSubmitting ? "opacity-50" : ""
+                }`}
+              />
+            ) : (
+              <h3 className={titleClassName}>
+                {displayName}
+              </h3>
+            )}
+            {renameError && (
+              <p className="text-xs text-red-500 mt-1">Rename failed. Try again.</p>
+            )}
+          </div>
+          <span
+            className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider whitespace-nowrap"
+            style={{ backgroundColor: originStyles.bg, color: originStyles.text }}
+          >
+            {palette.origin}
+          </span>
+        </div>
+
+        {displayExcerpt && (
+          <p className="font-serif italic text-sm text-black/60 line-clamp-2 mt-auto">
+            &ldquo;{displayExcerpt}&rdquo;
+          </p>
+        )}
+      </div>
+    </motion.div>
+  );
+
   return (
     <div
       ref={cardRef}
       className="relative h-full"
       onMouseDownCapture={handleCardInteraction}
     >
-      <Link href={`/palette/${palette._id}`} className="block h-full">
-        <motion.div
-          whileHover={{ y: -4, boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }}
-          transition={{ type: "spring", stiffness: 300, damping: 20 }}
-          className="bg-white border border-black/5 rounded-2xl overflow-hidden flex flex-col h-full"
-        >
-          {/* Color Strip */}
-          <div className="flex w-full h-20">
-            {palette.colors.map((color, index) => (
-              <div key={index} style={{ backgroundColor: color, flex: 1 }} />
-            ))}
-          </div>
-
-          {/* Info Area */}
-          <div className="p-5 flex flex-col flex-1">
-            <div className="flex justify-between items-start mb-3 gap-2 pr-10">
-              <h3 className="font-display font-bold text-lg text-black/90 leading-tight">
-                {palette.name}
-              </h3>
-              <span
-                className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider whitespace-nowrap"
-                style={{ backgroundColor: originStyles.bg, color: originStyles.text }}
-              >
-                {palette.origin}
-              </span>
-            </div>
-
-            {displayExcerpt && (
-              <p className="font-serif italic text-sm text-black/60 line-clamp-2 mt-auto">
-                &ldquo;{displayExcerpt}&rdquo;
-              </p>
-            )}
-          </div>
-        </motion.div>
-      </Link>
+      {isRenaming ? (
+        <div className="block h-full">{cardContent}</div>
+      ) : (
+        <Link href={`/palette/${palette._id}`} className="block h-full">
+          {cardContent}
+        </Link>
+      )}
 
       <button
         type="button"
@@ -153,8 +310,28 @@ export default function PaletteCard({
               <button
                 type="button"
                 onClick={() => {
-                  console.log("Edit palette", palette._id);
                   onClosePaletteMenu(cardId);
+                  startRename();
+                }}
+                className="flex w-full items-center justify-start rounded-xl px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClosePaletteMenu(cardId);
+                  setIsAddToCollectionOpen(true);
+                }}
+                className="flex w-full items-center justify-start rounded-xl px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
+              >
+                Add to collection
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClosePaletteMenu(cardId);
+                  router.push(`/palette/${palette._id}`);
                 }}
                 className="flex w-full items-center justify-start rounded-xl px-3 py-2 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white"
               >
@@ -180,6 +357,12 @@ export default function PaletteCard({
           {errorMessage}
         </div>
       )}
+
+      <AddToCollectionDialog
+        isOpen={isAddToCollectionOpen}
+        paletteId={palette._id}
+        onClose={() => setIsAddToCollectionOpen(false)}
+      />
     </div>
   );
 }
