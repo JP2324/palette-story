@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { auth } from "@clerk/nextjs/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/db/mongodb"
+import { deleteImageKitFile } from "@/lib/imagekit/deleteFile"
 import {
   getCollectionsCollection,
   getPalettesCollection,
@@ -117,6 +118,10 @@ function getPhotoOrigin(rawPhotoOrigin: unknown): PhotoOriginParseResult {
       caption,
     },
   }
+}
+
+function getStoredPhotoFileId(photoOrigin: PaletteDocument["photoOrigin"]) {
+  return typeof photoOrigin?.fileId === "string" ? photoOrigin.fileId.trim() : ""
 }
 
 async function getPreviewColorsForPaletteIds(
@@ -484,6 +489,11 @@ export async function PATCH(request: Request) {
         )
       }
 
+      const existingPhotoFileId = getStoredPhotoFileId(existingPalette.photoOrigin)
+      const shouldDeleteExistingPhoto =
+        Boolean(existingPhotoFileId) &&
+        (origin !== "Photo" || (hasPhotoOriginPayload && !photoOriginResult.value))
+
       const updateSet: {
         name: string
         colors: string[]
@@ -521,6 +531,10 @@ export async function PATCH(request: Request) {
         Object.keys(updateUnset).length > 0
           ? { $set: updateSet, $unset: updateUnset }
           : { $set: updateSet }
+
+      if (shouldDeleteExistingPhoto && existingPhotoFileId) {
+        await deleteImageKitFile(existingPhotoFileId)
+      }
 
       await palettesCollection.updateOne(
         {
@@ -722,6 +736,12 @@ export async function DELETE(request: Request) {
         { success: false, error: "Palette not found" },
         { status: 404 }
       )
+    }
+
+    const existingPhotoFileId = getStoredPhotoFileId(existingPalette.photoOrigin)
+
+    if (existingPhotoFileId) {
+      await deleteImageKitFile(existingPhotoFileId)
     }
 
     const client = await clientPromise
