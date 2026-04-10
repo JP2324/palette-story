@@ -1,10 +1,13 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import ReactDOM from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
+import { upload, type UploadResponse } from "@imagekit/next";
 import {
   ArrowLeft,
   Camera,
+  X,
   Music,
   Wind,
   Clock,
@@ -12,6 +15,17 @@ import {
 import type { SerializedCollection } from "./types";
 
 type PaletteOrigin = "Photo" | "Music" | "Fragrance" | "Moment";
+type PhotoOriginMetadata = {
+  url: string;
+  fileId: string;
+  caption: string;
+};
+type UploadAuthResponse = {
+  token: string;
+  expire: number;
+  signature: string;
+  publicKey: string;
+};
 
 interface CreatePaletteViewProps {
   collections: SerializedCollection[];
@@ -20,6 +34,8 @@ interface CreatePaletteViewProps {
 }
 
 const DEFAULT_COLOR = "#9E9E9E";
+const JPEG_ERROR_MESSAGE = "Only JPG/JPEG images are supported.";
+const IMAGEKIT_URL_ENDPOINT = process.env.NEXT_PUBLIC_IMAGEKIT_URL_ENDPOINT ?? "";
 
 const ORIGIN_OPTIONS: { value: PaletteOrigin; label: string; icon: React.ElementType }[] = [
   { value: "Photo", label: "Photo", icon: Camera },
@@ -45,6 +61,96 @@ function ToggleSwitch({ isOn, onToggle }: { isOn: boolean; onToggle: () => void 
   );
 }
 
+function getImageKitUploadUrl(response: UploadResponse) {
+  if (typeof response.url === "string" && response.url.trim()) {
+    return response.url;
+  }
+
+  if (typeof response.filePath === "string" && response.filePath.trim() && IMAGEKIT_URL_ENDPOINT) {
+    return `${IMAGEKIT_URL_ENDPOINT.replace(/\/$/, "")}/${response.filePath.replace(/^\//, "")}`;
+  }
+
+  return "";
+}
+
+function PhotoPreviewOverlay({
+  isOpen,
+  imageUrl,
+  onClose,
+}: {
+  isOpen: boolean;
+  imageUrl: string;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  return ReactDOM.createPortal(
+    <AnimatePresence>
+      {isOpen && imageUrl && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/70 px-4 backdrop-blur-md"
+          onClick={onClose}
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo preview"
+            initial={{ opacity: 0, scale: 0.94 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="relative"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={onClose}
+              className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white/80 transition hover:bg-black hover:text-white"
+              aria-label="Close photo preview"
+            >
+              <X className="h-4 w-4" />
+            </button>
+            <img
+              src={imageUrl}
+              alt="Selected photo preview"
+              className="max-h-[85vh] max-w-[90vw] rounded-xl object-contain shadow-2xl"
+            />
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
+
 export default function CreatePaletteView({ collections, onBack, onSuccess }: CreatePaletteViewProps) {
   // Color selection state
   const [colorCount, setColorCount] = useState(4);
@@ -60,7 +166,16 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
   const [fragranceName, setFragranceName] = useState("");
   const [musicName, setMusicName] = useState("");
   const [musicLink, setMusicLink] = useState("");
-  const [photoSourceNote, setPhotoSourceNote] = useState("");
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState("");
+  const [photoCaption, setPhotoCaption] = useState("");
+  const [photoError, setPhotoError] = useState("");
+  const [isPhotoStaging, setIsPhotoStaging] = useState(false);
+  const [photoUploadProgress, setPhotoUploadProgress] = useState<number | null>(null);
+  const [isPhotoPreviewOpen, setIsPhotoPreviewOpen] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const photoObjectUrlRef = useRef<string | null>(null);
+  const photoStagingTimeoutRef = useRef<number | null>(null);
 
   // Settings state
   const [isPublished, setIsPublished] = useState(false);
@@ -71,6 +186,18 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState("");
+
+  useEffect(() => {
+    return () => {
+      if (photoObjectUrlRef.current) {
+        URL.revokeObjectURL(photoObjectUrlRef.current);
+      }
+
+      if (photoStagingTimeoutRef.current !== null) {
+        window.clearTimeout(photoStagingTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const handleColorChange = (index: number, color: string) => {
     const newColors = [...colors];
@@ -106,11 +233,141 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
     return Object.keys(newErrors).length === 0;
   };
 
+  const clearPhotoObjectUrl = () => {
+    if (photoObjectUrlRef.current) {
+      URL.revokeObjectURL(photoObjectUrlRef.current);
+      photoObjectUrlRef.current = null;
+    }
+  };
+
+  const handlePhotoFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+
+    if (!file) {
+      return;
+    }
+
+    if (file.type !== "image/jpeg") {
+      clearPhotoObjectUrl();
+      setPhotoFile(null);
+      setPhotoPreviewUrl("");
+      setPhotoCaption("");
+      setPhotoError(JPEG_ERROR_MESSAGE);
+      setIsPhotoStaging(false);
+      setPhotoUploadProgress(null);
+      return;
+    }
+
+    clearPhotoObjectUrl();
+    const objectUrl = URL.createObjectURL(file);
+    photoObjectUrlRef.current = objectUrl;
+    setPhotoFile(file);
+    setPhotoPreviewUrl(objectUrl);
+    setPhotoError("");
+    setPhotoUploadProgress(null);
+    setIsPhotoStaging(true);
+
+    if (photoStagingTimeoutRef.current !== null) {
+      window.clearTimeout(photoStagingTimeoutRef.current);
+    }
+
+    photoStagingTimeoutRef.current = window.setTimeout(() => {
+      setIsPhotoStaging(false);
+      photoStagingTimeoutRef.current = null;
+    }, 300);
+  };
+
+  const handleRemovePhoto = () => {
+    clearPhotoObjectUrl();
+    setPhotoFile(null);
+    setPhotoPreviewUrl("");
+    setPhotoCaption("");
+    setPhotoError("");
+    setIsPhotoStaging(false);
+    setPhotoUploadProgress(null);
+    setIsPhotoPreviewOpen(false);
+
+    if (photoStagingTimeoutRef.current !== null) {
+      window.clearTimeout(photoStagingTimeoutRef.current);
+      photoStagingTimeoutRef.current = null;
+    }
+  };
+
+  const uploadPhoto = async (file: File): Promise<PhotoOriginMetadata> => {
+    if (file.type !== "image/jpeg") {
+      setPhotoError(JPEG_ERROR_MESSAGE);
+      throw new Error(JPEG_ERROR_MESSAGE);
+    }
+
+    const authResponse = await fetch("/api/upload-auth");
+
+    if (!authResponse.ok) {
+      throw new Error(
+        authResponse.status === 401
+          ? "Please sign in again to upload a photo."
+          : "Photo upload could not be prepared. Please try again."
+      );
+    }
+
+    const authParams = (await authResponse.json()) as UploadAuthResponse;
+    setPhotoUploadProgress(0);
+
+    const uploadedPhoto = await upload({
+      file,
+      fileName: file.name,
+      publicKey: authParams.publicKey,
+      token: authParams.token,
+      expire: authParams.expire,
+      signature: authParams.signature,
+      folder: "/palette-story/origins/",
+      transformation: {
+        pre: "w-1200,c-at_max,q-75",
+      },
+      useUniqueFileName: true,
+      onProgress: (event) => {
+        if (event.lengthComputable) {
+          setPhotoUploadProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      },
+    });
+
+    const url = getImageKitUploadUrl(uploadedPhoto);
+    const fileId = typeof uploadedPhoto.fileId === "string" ? uploadedPhoto.fileId : "";
+
+    if (!url || !fileId) {
+      throw new Error("Photo upload finished without the expected file details.");
+    }
+
+    return {
+      url,
+      fileId,
+      caption: photoCaption.trim(),
+    };
+  };
+
   const handleSubmit = async () => {
     setSubmitError("");
     if (!validate()) return;
 
+    if (selectedOrigin === "Photo" && photoFile && photoFile.type !== "image/jpeg") {
+      setPhotoError(JPEG_ERROR_MESSAGE);
+      return;
+    }
+
     setIsSubmitting(true);
+    let photoOrigin: PhotoOriginMetadata | undefined;
+
+    if (selectedOrigin === "Photo" && photoFile) {
+      try {
+        photoOrigin = await uploadPhoto(photoFile);
+      } catch (error) {
+        setPhotoError(error instanceof Error ? error.message : "Photo upload failed. Please try again.");
+        setIsSubmitting(false);
+        setPhotoUploadProgress(null);
+        return;
+      }
+    }
 
     // Build originDetails
     const originDetails: Record<string, string> = {};
@@ -125,9 +382,6 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
         if (musicName.trim()) originDetails.musicName = musicName.trim();
         if (musicLink.trim()) originDetails.musicLink = musicLink.trim();
         break;
-      case "Photo":
-        if (photoSourceNote.trim()) originDetails.photoSourceNote = photoSourceNote.trim();
-        break;
     }
 
     try {
@@ -140,6 +394,7 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
           origin: selectedOrigin,
           isPublished,
           collectionId: addToCollection && selectedCollectionId ? selectedCollectionId : undefined,
+          photoOrigin,
           originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
         }),
       });
@@ -154,6 +409,7 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
       setSubmitError("Network error. Please check your connection and try again.");
     } finally {
       setIsSubmitting(false);
+      setPhotoUploadProgress(null);
     }
   };
 
@@ -382,23 +638,102 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
               transition={{ duration: 0.15 }}
               className="flex flex-col gap-3"
             >
-              {/* Disabled upload area */}
-              <div className="flex flex-col items-center justify-center border-2 border-dashed border-black/10 rounded-xl py-8 px-4 opacity-50">
-                <Camera className="w-8 h-8 text-black/25 mb-2" />
-                <p className="text-xs text-black/35 italic">Photo upload coming soon</p>
-              </div>
-              <div>
-                <label className="text-xs font-medium text-black/50 block mb-2">
-                  Describe the source
-                </label>
-                <input
-                  type="text"
-                  value={photoSourceNote}
-                  onChange={(e) => setPhotoSourceNote(e.target.value)}
-                  placeholder="35mm film scan, Alps, 2018."
-                  className={inputClass}
-                />
-              </div>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/jpeg"
+                onChange={handlePhotoFileChange}
+                className="sr-only"
+              />
+
+              {photoPreviewUrl ? (
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsPhotoPreviewOpen(true)}
+                    className="relative h-48 w-full overflow-hidden rounded-xl border-2 border-dashed border-black/10 bg-white text-left"
+                    aria-label="Open selected photo preview"
+                  >
+                    <img
+                      src={photoPreviewUrl}
+                      alt="Selected photo"
+                      className="h-full w-full object-cover"
+                    />
+                    {(isPhotoStaging || photoUploadProgress !== null) && (
+                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/35 text-white">
+                        <p className="text-xs font-medium">
+                          {photoUploadProgress !== null ? "Uploading photo..." : "Staging photo..."}
+                        </p>
+                        <div className="mt-3 h-1 w-36 overflow-hidden rounded-full bg-white/25">
+                          <motion.div
+                            className="h-full bg-white"
+                            initial={false}
+                            animate={{ width: `${photoUploadProgress ?? 100}%` }}
+                            transition={{ duration: 0.2 }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                    {photoError && (
+                      <div className="absolute inset-x-3 bottom-3 rounded-lg bg-white/95 px-3 py-2 text-xs font-medium text-red-500 shadow-sm">
+                        {photoError}
+                      </div>
+                    )}
+                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => photoInputRef.current?.click()}
+                      disabled={isSubmitting}
+                      className="text-xs font-medium text-black/50 transition-colors hover:text-black/80 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Change photo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      disabled={isSubmitting}
+                      className="text-xs font-medium text-black/35 transition-colors hover:text-black/70 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  className="flex min-h-[160px] flex-col items-center justify-center rounded-xl border-2 border-dashed border-black/10 bg-white px-4 py-8 transition-colors hover:border-black/20 hover:bg-black/[0.02]"
+                >
+                  <Camera className="mb-3 h-8 w-8 text-black/25" />
+                  <p className="text-sm font-medium text-black/65">Upload a photo</p>
+                  <p className="mt-1 text-xs text-black/35">Click to browse from your device</p>
+                  {photoError && (
+                    <p className="mt-3 text-xs font-medium text-red-500">{photoError}</p>
+                  )}
+                </button>
+              )}
+
+              {photoPreviewUrl && (
+                <div>
+                  <label className="text-xs font-medium text-black/50 block mb-2">
+                    Caption
+                  </label>
+                  <textarea
+                    value={photoCaption}
+                    onChange={(e) => setPhotoCaption(e.target.value)}
+                    placeholder="35mm film scan, Alps, 2018."
+                    rows={3}
+                    className={`${inputClass} resize-none`}
+                  />
+                </div>
+              )}
+
+              <PhotoPreviewOverlay
+                isOpen={isPhotoPreviewOpen}
+                imageUrl={photoPreviewUrl}
+                onClose={() => setIsPhotoPreviewOpen(false)}
+              />
             </motion.div>
           )}
         </AnimatePresence>

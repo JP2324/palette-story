@@ -5,6 +5,7 @@ import clientPromise from "@/lib/db/mongodb"
 import {
   getCollectionsCollection,
   getPalettesCollection,
+  type PaletteDocument,
   type PaletteOrigin,
 } from "@/lib/db/models"
 
@@ -29,6 +30,7 @@ export async function GET() {
       origin: doc.origin,
       narrativeExcerpt: doc.narrativeExcerpt,
       isPublished: doc.isPublished,
+      photoOrigin: doc.photoOrigin,
       originDetails: doc.originDetails,
       createdAt: doc.createdAt.toISOString(),
       updatedAt: doc.updatedAt.toISOString(),
@@ -48,6 +50,10 @@ const VALID_ORIGINS: PaletteOrigin[] = ["Photo", "Music", "Fragrance", "Moment"]
 const HEX_REGEX = /^#[0-9A-Fa-f]{6}$/
 type PalettesCollection = Awaited<ReturnType<typeof getPalettesCollection>>
 type CollectionsCollection = Awaited<ReturnType<typeof getCollectionsCollection>>
+type PhotoOriginMetadata = NonNullable<PaletteDocument["photoOrigin"]>
+type PhotoOriginParseResult =
+  | { ok: true; value?: PhotoOriginMetadata }
+  | { ok: false; error: string }
 
 function isRequestRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -84,6 +90,33 @@ function getOriginDetails(origin: PaletteOrigin, rawOriginDetails: unknown) {
   }
 
   return originDetails
+}
+
+function getPhotoOrigin(rawPhotoOrigin: unknown): PhotoOriginParseResult {
+  if (rawPhotoOrigin === undefined || rawPhotoOrigin === null) {
+    return { ok: true, value: undefined }
+  }
+
+  if (!isRequestRecord(rawPhotoOrigin)) {
+    return { ok: false, error: "Photo origin metadata must be an object" }
+  }
+
+  const url = typeof rawPhotoOrigin.url === "string" ? rawPhotoOrigin.url.trim() : ""
+  const fileId = typeof rawPhotoOrigin.fileId === "string" ? rawPhotoOrigin.fileId.trim() : ""
+  const caption = typeof rawPhotoOrigin.caption === "string" ? rawPhotoOrigin.caption.trim() : ""
+
+  if (!url || !fileId) {
+    return { ok: false, error: "Photo origin metadata requires url and fileId" }
+  }
+
+  return {
+    ok: true,
+    value: {
+      url,
+      fileId,
+      caption,
+    },
+  }
 }
 
 async function getPreviewColorsForPaletteIds(
@@ -245,6 +278,13 @@ export async function POST(request: Request) {
         break
     }
 
+    const photoOriginResult =
+      body.origin === "Photo" ? getPhotoOrigin(body.photoOrigin) : { ok: true as const, value: undefined }
+
+    if (photoOriginResult.ok === false) {
+      return NextResponse.json({ error: photoOriginResult.error }, { status: 400 })
+    }
+
     const now = new Date()
     const document = {
       clerkId: userId,
@@ -253,6 +293,7 @@ export async function POST(request: Request) {
       origin: body.origin as PaletteOrigin,
       narrativeExcerpt: "",
       isPublished: body.isPublished === true,
+      photoOrigin: photoOriginResult.value,
       originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
       createdAt: now,
       updatedAt: now,
@@ -430,29 +471,56 @@ export async function PATCH(request: Request) {
       const now = new Date()
       const origin = body.origin as PaletteOrigin
       const originDetails = getOriginDetails(origin, body.originDetails)
-      const update = Object.keys(originDetails).length > 0
-        ? {
-            $set: {
-              name: trimmedName,
-              colors,
-              origin,
-              originDetails,
-              isPublished: body.isPublished === true,
-              updatedAt: now,
-            },
-          }
-        : {
-            $set: {
-              name: trimmedName,
-              colors,
-              origin,
-              isPublished: body.isPublished === true,
-              updatedAt: now,
-            },
-            $unset: {
-              originDetails: 1 as const,
-            },
-          }
+      const hasPhotoOriginPayload = Object.prototype.hasOwnProperty.call(body, "photoOrigin")
+      const photoOriginResult =
+        origin === "Photo" && hasPhotoOriginPayload
+          ? getPhotoOrigin(body.photoOrigin)
+          : { ok: true as const, value: undefined }
+
+      if (photoOriginResult.ok === false) {
+        return NextResponse.json(
+          { success: false, error: photoOriginResult.error },
+          { status: 400 }
+        )
+      }
+
+      const updateSet: {
+        name: string
+        colors: string[]
+        origin: PaletteOrigin
+        isPublished: boolean
+        updatedAt: Date
+        originDetails?: Record<string, string>
+        photoOrigin?: PhotoOriginMetadata
+      } = {
+        name: trimmedName,
+        colors,
+        origin,
+        isPublished: body.isPublished === true,
+        updatedAt: now,
+      }
+      const updateUnset: Record<string, 1> = {}
+
+      if (Object.keys(originDetails).length > 0) {
+        updateSet.originDetails = originDetails
+      } else {
+        updateUnset.originDetails = 1
+      }
+
+      if (origin !== "Photo") {
+        updateUnset.photoOrigin = 1
+      } else if (hasPhotoOriginPayload) {
+        if (photoOriginResult.value) {
+          updateSet.photoOrigin = photoOriginResult.value
+        } else {
+          updateUnset.photoOrigin = 1
+        }
+      }
+
+      const update =
+        Object.keys(updateUnset).length > 0
+          ? { $set: updateSet, $unset: updateUnset }
+          : { $set: updateSet }
 
       await palettesCollection.updateOne(
         {

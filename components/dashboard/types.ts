@@ -5,6 +5,11 @@ export type SerializedPalette = {
   origin: "Photo" | "Music" | "Fragrance" | "Moment";
   narrativeExcerpt: string;
   isPublished: boolean;
+  photoOrigin?: {
+    url: string;
+    fileId: string;
+    caption: string;
+  };
   originDetails?: {
     fragranceName?: string;
     momentText?: string;

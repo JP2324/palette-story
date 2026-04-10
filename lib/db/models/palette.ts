@@ -11,6 +11,11 @@ export type PaletteDocument = {
   origin: PaletteOrigin
   narrativeExcerpt: string
   isPublished: boolean
+  photoOrigin?: {
+    url: string
+    fileId: string
+    caption: string
+  }
   originDetails?: {
     fragranceName?: string
     momentText?: string

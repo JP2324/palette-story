@@ -44,6 +44,7 @@ export default async function PaletteEditPage({ params }: PaletteEditPageProps) 
     origin: palette.origin,
     narrativeExcerpt: palette.narrativeExcerpt,
     isPublished: palette.isPublished,
+    photoOrigin: palette.photoOrigin,
     originDetails: palette.originDetails,
     collectionId: collection?._id.toString(),
     createdAt: palette.createdAt.toISOString(),
