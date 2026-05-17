@@ -18,6 +18,7 @@ interface PaletteGridProps {
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
   onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
+  onOpenPalette: (palette: SerializedPalette) => void;
 }
 
 export default function PaletteGrid({
@@ -31,6 +32,7 @@ export default function PaletteGrid({
   paletteErrors,
   onPaletteInteraction,
   onAddToCollectionSuccess,
+  onOpenPalette,
 }: PaletteGridProps) {
   if (palettes.length === 0) {
     return (
@@ -74,6 +76,7 @@ export default function PaletteGrid({
               errorMessage={paletteErrors[palette._id]}
               onPaletteInteraction={onPaletteInteraction}
               onAddToCollectionSuccess={onAddToCollectionSuccess}
+              onOpenPalette={onOpenPalette}
             />
           </div>
         ))}

@@ -69,6 +69,9 @@ function getOriginDetails(origin: PaletteOrigin, rawOriginDetails: unknown) {
       if (typeof source.fragranceName === "string" && source.fragranceName.trim()) {
         originDetails.fragranceName = source.fragranceName.trim()
       }
+      if (typeof source.fragranceDescription === "string" && source.fragranceDescription.trim()) {
+        originDetails.fragranceDescription = source.fragranceDescription.trim()
+      }
       break
     case "Moment":
       if (typeof source.momentText === "string" && source.momentText.trim()) {
@@ -81,6 +84,9 @@ function getOriginDetails(origin: PaletteOrigin, rawOriginDetails: unknown) {
       }
       if (typeof source.musicLink === "string" && source.musicLink.trim()) {
         originDetails.musicLink = source.musicLink.trim()
+      }
+      if (typeof source.musicNote === "string" && source.musicNote.trim()) {
+        originDetails.musicNote = source.musicNote.trim()
       }
       break
     case "Photo":
@@ -105,6 +111,10 @@ function getPhotoOrigin(rawPhotoOrigin: unknown): PhotoOriginParseResult {
   const url = typeof rawPhotoOrigin.url === "string" ? rawPhotoOrigin.url.trim() : ""
   const fileId = typeof rawPhotoOrigin.fileId === "string" ? rawPhotoOrigin.fileId.trim() : ""
   const caption = typeof rawPhotoOrigin.caption === "string" ? rawPhotoOrigin.caption.trim() : ""
+  const description =
+    typeof rawPhotoOrigin.description === "string" && rawPhotoOrigin.description.trim()
+      ? rawPhotoOrigin.description.trim()
+      : undefined
 
   if (!url || !fileId) {
     return { ok: false, error: "Photo origin metadata requires url and fileId" }
@@ -116,6 +126,7 @@ function getPhotoOrigin(rawPhotoOrigin: unknown): PhotoOriginParseResult {
       url,
       fileId,
       caption,
+      description,
     },
   }
 }
@@ -270,6 +281,9 @@ export async function POST(request: Request) {
     switch (body.origin) {
       case "Fragrance":
         if (body.originDetails?.fragranceName) originDetails.fragranceName = body.originDetails.fragranceName
+        if (body.originDetails?.fragranceDescription) {
+          originDetails.fragranceDescription = body.originDetails.fragranceDescription
+        }
         break
       case "Moment":
         if (body.originDetails?.momentText) originDetails.momentText = body.originDetails.momentText
@@ -277,6 +291,7 @@ export async function POST(request: Request) {
       case "Music":
         if (body.originDetails?.musicName) originDetails.musicName = body.originDetails.musicName
         if (body.originDetails?.musicLink) originDetails.musicLink = body.originDetails.musicLink
+        if (body.originDetails?.musicNote) originDetails.musicNote = body.originDetails.musicNote
         break
       case "Photo":
         if (body.originDetails?.photoSourceNote) originDetails.photoSourceNote = body.originDetails.photoSourceNote

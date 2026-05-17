@@ -20,6 +20,7 @@ type PhotoOriginMetadata = {
   url: string;
   fileId: string;
   caption: string;
+  description?: string;
 };
 type UploadAuthResponse = {
   token: string;
@@ -175,14 +176,21 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
   const [selectedOrigin, setSelectedOrigin] = useState<PaletteOrigin | null>(initialData.origin);
   const [momentText, setMomentText] = useState(initialData.originDetails?.momentText ?? "");
   const [fragranceName, setFragranceName] = useState(initialData.originDetails?.fragranceName ?? "");
+  const [fragranceDescription, setFragranceDescription] = useState(
+    initialData.originDetails?.fragranceDescription ?? ""
+  );
   const [musicName, setMusicName] = useState(initialData.originDetails?.musicName ?? "");
   const [musicLink, setMusicLink] = useState(initialData.originDetails?.musicLink ?? "");
+  const [musicNote, setMusicNote] = useState(initialData.originDetails?.musicNote ?? "");
   const [savedPhotoOrigin, setSavedPhotoOrigin] = useState<PhotoOriginMetadata | null>(
     initialData.photoOrigin ?? null
   );
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState(initialData.photoOrigin?.url ?? "");
   const [photoCaption, setPhotoCaption] = useState(initialData.photoOrigin?.caption ?? "");
+  const [photoDescription, setPhotoDescription] = useState(
+    initialData.photoOrigin?.description ?? ""
+  );
   const [photoError, setPhotoError] = useState("");
   const [isPhotoStaging, setIsPhotoStaging] = useState(false);
   const [photoUploadProgress, setPhotoUploadProgress] = useState<number | null>(null);
@@ -330,6 +338,7 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
       setPhotoPreviewUrl(savedPhotoOrigin?.url ?? "");
       if (!savedPhotoOrigin) {
         setPhotoCaption("");
+        setPhotoDescription("");
       }
       setPhotoError(JPEG_ERROR_MESSAGE);
       setIsPhotoStaging(false);
@@ -362,6 +371,7 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
     setPhotoFile(null);
     setPhotoPreviewUrl("");
     setPhotoCaption("");
+    setPhotoDescription("");
     setPhotoError("");
     setIsPhotoStaging(false);
     setPhotoUploadProgress(null);
@@ -422,6 +432,7 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
       url,
       fileId,
       caption: photoCaption.trim(),
+      description: photoDescription.trim() || undefined,
     };
   };
 
@@ -450,6 +461,7 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
       photoOrigin = {
         ...savedPhotoOrigin,
         caption: photoCaption.trim(),
+        description: photoDescription.trim() || undefined,
       };
     } else {
       photoOrigin = null;
@@ -462,10 +474,12 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
         break;
       case "Fragrance":
         if (fragranceName.trim()) originDetails.fragranceName = fragranceName.trim();
+        if (fragranceDescription.trim()) originDetails.fragranceDescription = fragranceDescription.trim();
         break;
       case "Music":
         if (musicName.trim()) originDetails.musicName = musicName.trim();
         if (musicLink.trim()) originDetails.musicLink = musicLink.trim();
+        if (musicNote.trim()) originDetails.musicNote = musicNote.trim();
         break;
     }
 
@@ -664,17 +678,32 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.15 }}
+              className="flex flex-col gap-3"
             >
-              <label className="text-xs font-medium text-black/50 block mb-2">
-                Name or describe the fragrance.
-              </label>
-              <input
-                type="text"
-                value={fragranceName}
-                onChange={(e) => setFragranceName(e.target.value)}
-                placeholder="Petrichor. My grandmother's kitchen in monsoon season."
-                className={inputClass}
-              />
+              <div>
+                <label className="text-xs font-medium text-black/50 block mb-2">
+                  Name the fragrance.
+                </label>
+                <input
+                  type="text"
+                  value={fragranceName}
+                  onChange={(e) => setFragranceName(e.target.value)}
+                  placeholder="Chanel No. 5, Le Labo Santal 33..."
+                  className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-black/50 block mb-2">
+                  Describe the fragrance.
+                </label>
+                <textarea
+                  value={fragranceDescription}
+                  onChange={(e) => setFragranceDescription(e.target.value)}
+                  placeholder="What does it smell like? How does it make you feel?"
+                  rows={3}
+                  className={`${inputClass} resize-none`}
+                />
+              </div>
             </motion.div>
           )}
 
@@ -709,6 +738,18 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
                   onChange={(e) => setMusicLink(e.target.value)}
                   placeholder="Spotify or Apple Music link"
                   className={inputClass}
+                />
+              </div>
+              <div>
+                <label className="text-xs font-medium text-black/50 block mb-2">
+                  Write about this music.
+                </label>
+                <textarea
+                  value={musicNote}
+                  onChange={(e) => setMusicNote(e.target.value)}
+                  placeholder="What is it about this track that moved you to create this palette?"
+                  rows={3}
+                  className={`${inputClass} resize-none`}
                 />
               </div>
             </motion.div>
@@ -800,17 +841,31 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
               )}
 
               {photoPreviewUrl && (
-                <div>
-                  <label className="text-xs font-medium text-black/50 block mb-2">
-                    Caption
-                  </label>
-                  <textarea
-                    value={photoCaption}
-                    onChange={(e) => setPhotoCaption(e.target.value)}
-                    placeholder="35mm film scan, Alps, 2018."
-                    rows={3}
-                    className={`${inputClass} resize-none`}
-                  />
+                <div className="flex flex-col gap-3">
+                  <div>
+                    <label className="text-xs font-medium text-black/50 block mb-2">
+                      Caption
+                    </label>
+                    <textarea
+                      value={photoCaption}
+                      onChange={(e) => setPhotoCaption(e.target.value)}
+                      placeholder="35mm film scan, Alps, 2018."
+                      rows={3}
+                      className={`${inputClass} resize-none`}
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-medium text-black/50 block mb-2">
+                      Describe this photo
+                    </label>
+                    <textarea
+                      value={photoDescription}
+                      onChange={(e) => setPhotoDescription(e.target.value)}
+                      placeholder="What is it about this photo that inspired you?"
+                      rows={3}
+                      className={`${inputClass} resize-none`}
+                    />
+                  </div>
                 </div>
               )}
 

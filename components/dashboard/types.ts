@@ -9,12 +9,16 @@ export type SerializedPalette = {
     url: string;
     fileId: string;
     caption: string;
+    description?: string;
   };
   originDetails?: {
+    // Legacy palettes may store the full fragrance text in this field.
     fragranceName?: string;
+    fragranceDescription?: string;
     momentText?: string;
     musicName?: string;
     musicLink?: string;
+    musicNote?: string;
     photoSourceNote?: string;
   };
   createdAt: string;

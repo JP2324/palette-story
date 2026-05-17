@@ -18,6 +18,7 @@ interface CollectionDetailViewProps {
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
   onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
+  onOpenPalette: (palette: SerializedPalette) => void;
 }
 
 export default function CollectionDetailView({
@@ -32,6 +33,7 @@ export default function CollectionDetailView({
   paletteErrors,
   onPaletteInteraction,
   onAddToCollectionSuccess,
+  onOpenPalette,
 }: CollectionDetailViewProps) {
   const paletteIds = new Set(collection.paletteIds);
   const collectionPalettes = palettes.filter((palette) => paletteIds.has(palette._id));
@@ -78,6 +80,7 @@ export default function CollectionDetailView({
                   errorMessage={paletteErrors[palette._id]}
                   onPaletteInteraction={onPaletteInteraction}
                   onAddToCollectionSuccess={onAddToCollectionSuccess}
+                  onOpenPalette={onOpenPalette}
                 />
               </div>
             ))}

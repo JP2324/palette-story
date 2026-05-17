@@ -18,6 +18,7 @@ interface PaletteCardProps {
   errorMessage?: string;
   onPaletteInteraction: (paletteId: string) => void;
   onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
+  onOpenPalette?: (palette: SerializedPalette) => void;
 }
 
 export default function PaletteCard({
@@ -31,6 +32,7 @@ export default function PaletteCard({
   errorMessage,
   onPaletteInteraction,
   onAddToCollectionSuccess,
+  onOpenPalette,
 }: PaletteCardProps) {
   const router = useRouter();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -65,9 +67,9 @@ export default function PaletteCard({
     if (!od) return null;
     switch (palette.origin) {
       case 'Moment': return od.momentText?.trim() || null;
-      case 'Fragrance': return od.fragranceName?.trim() || null;
-      case 'Music': return od.musicName?.trim() || null;
-      case 'Photo': return od.photoSourceNote?.trim() || null;
+      case 'Fragrance': return od.fragranceDescription?.trim() || od.fragranceName?.trim() || null;
+      case 'Music': return od.musicNote?.trim() || od.musicName?.trim() || null;
+      case 'Photo': return palette.photoOrigin?.description?.trim() || od.photoSourceNote?.trim() || null;
       default: return null;
     }
   })();
@@ -122,6 +124,11 @@ export default function PaletteCard({
   const handleMenuToggle = () => {
     handleCardInteraction();
     onTogglePaletteMenu(cardId);
+  };
+
+  const handleOpenPalette = () => {
+    handleCardInteraction();
+    onOpenPalette?.(palette);
   };
 
   const showRenameError = () => {
@@ -210,7 +217,9 @@ export default function PaletteCard({
     <motion.div
       whileHover={{ y: -4, boxShadow: "0 8px 24px rgba(0,0,0,0.08)" }}
       transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      className="bg-white border border-black/5 rounded-2xl overflow-hidden flex flex-col h-full"
+      className={`bg-white border border-black/5 rounded-2xl overflow-hidden flex flex-col h-full ${
+        onOpenPalette && !isRenaming ? "cursor-pointer" : ""
+      }`}
     >
       {/* Color Strip */}
       <div className="flex w-full h-20">
@@ -279,7 +288,17 @@ export default function PaletteCard({
       className="relative h-full"
       onMouseDownCapture={handleCardInteraction}
     >
-      <div className="block h-full">{cardContent}</div>
+      {isRenaming || !onOpenPalette ? (
+        <div className="block h-full">{cardContent}</div>
+      ) : (
+        <button
+          type="button"
+          onClick={handleOpenPalette}
+          className="block h-full w-full rounded-2xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-black/15 focus-visible:ring-offset-2 focus-visible:ring-offset-[#F9F9F7]"
+        >
+          {cardContent}
+        </button>
+      )}
 
       <button
         type="button"

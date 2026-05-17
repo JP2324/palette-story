@@ -16,6 +16,7 @@ interface RecentPalettesProps {
   paletteErrors: Record<string, string>;
   onPaletteInteraction: (paletteId: string) => void;
   onAddToCollectionSuccess: (palette: SerializedPalette, collectionId: string) => void;
+  onOpenPalette: (palette: SerializedPalette) => void;
 }
 
 export default function RecentPalettes({
@@ -29,6 +30,7 @@ export default function RecentPalettes({
   paletteErrors,
   onPaletteInteraction,
   onAddToCollectionSuccess,
+  onOpenPalette,
 }: RecentPalettesProps) {
   // Sort by createdAt descending and take top 3
   const recentPalettes = [...palettes]
@@ -82,6 +84,7 @@ export default function RecentPalettes({
               errorMessage={paletteErrors[palette._id]}
               onPaletteInteraction={onPaletteInteraction}
               onAddToCollectionSuccess={onAddToCollectionSuccess}
+              onOpenPalette={onOpenPalette}
             />
           </div>
         ))}

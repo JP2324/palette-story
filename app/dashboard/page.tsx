@@ -13,9 +13,11 @@ import ExploreView from '@/components/dashboard/ExploreView';
 import EmptyState from '@/components/dashboard/EmptyState';
 import CreatePaletteView from '@/components/dashboard/CreatePaletteView';
 import CollectionDetailView from '@/components/dashboard/CollectionDetailView';
+import PaletteDetailView from '@/components/dashboard/PaletteDetailView';
 import type { SerializedPalette, SerializedCollection } from '@/components/dashboard/types';
 
-type DashboardView = SidebarActiveView | "collection-detail";
+type PaletteDetailReturnView = "dashboard" | "library" | "collection-detail";
+type DashboardView = SidebarActiveView | "collection-detail" | "palette-detail";
 const DELETE_ERROR_MESSAGE = "Failed to delete. Please try again later.";
 const DELETE_OVERLAY_EXIT_MS = 150;
 
@@ -223,6 +225,9 @@ export default function DashboardPage() {
   const [palettes, setPalettes] = useState<SerializedPalette[]>([]);
   const [collections, setCollections] = useState<SerializedCollection[]>([]);
   const [selectedCollection, setSelectedCollection] = useState<SerializedCollection | null>(null);
+  const [selectedPalette, setSelectedPalette] = useState<SerializedPalette | null>(null);
+  const [paletteDetailReturnView, setPaletteDetailReturnView] =
+    useState<PaletteDetailReturnView>("dashboard");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [openMenuCardId, setOpenMenuCardId] = useState<string | null>(null);
@@ -291,6 +296,24 @@ export default function DashboardPage() {
   }, [activeView, collections, selectedCollection]);
 
   useEffect(() => {
+    if (!selectedPalette) return;
+
+    const updatedPalette = palettes.find((palette) => palette._id === selectedPalette._id);
+
+    if (!updatedPalette) {
+      if (activeView === "palette-detail") {
+        setActiveView(paletteDetailReturnView);
+      }
+      setSelectedPalette(null);
+      return;
+    }
+
+    if (updatedPalette !== selectedPalette) {
+      setSelectedPalette(updatedPalette);
+    }
+  }, [activeView, paletteDetailReturnView, palettes, selectedPalette]);
+
+  useEffect(() => {
     return () => {
       Object.values(paletteErrorTimeoutsRef.current).forEach((timeoutId) => clearTimeout(timeoutId));
       if (deleteOverlayTimeoutRef.current) {
@@ -354,6 +377,7 @@ export default function DashboardPage() {
   };
 
   const handleSidebarViewChange = (view: SidebarActiveView) => {
+    setSelectedPalette(null);
     setActiveView(view);
   };
 
@@ -374,6 +398,21 @@ export default function DashboardPage() {
       buildCollectionsAfterPaletteAdd(currentCollections, palettesRef.current, palette, collectionId)
     );
   }, []);
+
+  const handleOpenPaletteDetail = useCallback(
+    (palette: SerializedPalette, returnView: PaletteDetailReturnView) => {
+      setOpenMenuCardId(null);
+      setSelectedPalette(palette);
+      setPaletteDetailReturnView(returnView);
+      setActiveView("palette-detail");
+    },
+    []
+  );
+
+  const handleClosePaletteDetail = useCallback(() => {
+    setSelectedPalette(null);
+    setActiveView(paletteDetailReturnView);
+  }, [paletteDetailReturnView]);
 
   const closeDeleteOverlay = useCallback((onAfterClose?: () => void) => {
     setPendingDeletePaletteId(null);
@@ -531,6 +570,7 @@ export default function DashboardPage() {
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
               onAddToCollectionSuccess={handleAddToCollectionSuccess}
+              onOpenPalette={(palette) => handleOpenPaletteDetail(palette, "dashboard")}
             />
             <PaletteGrid
               palettes={palettes}
@@ -543,6 +583,7 @@ export default function DashboardPage() {
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
               onAddToCollectionSuccess={handleAddToCollectionSuccess}
+              onOpenPalette={(palette) => handleOpenPaletteDetail(palette, "dashboard")}
             />
             <CollectionsRow
               collections={collections}
@@ -577,6 +618,7 @@ export default function DashboardPage() {
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
               onAddToCollectionSuccess={handleAddToCollectionSuccess}
+              onOpenPalette={(palette) => handleOpenPaletteDetail(palette, "library")}
             />
           </motion.div>
         );
@@ -661,6 +703,35 @@ export default function DashboardPage() {
               paletteErrors={paletteErrors}
               onPaletteInteraction={handlePaletteInteraction}
               onAddToCollectionSuccess={handleAddToCollectionSuccess}
+              onOpenPalette={(palette) => handleOpenPaletteDetail(palette, "collection-detail")}
+            />
+          </motion.div>
+        );
+
+      case "palette-detail":
+        if (!selectedPalette) {
+          return null;
+        }
+
+        return (
+          <motion.div
+            key="palette-detail"
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -12 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="w-full"
+          >
+            <PaletteDetailView
+              palette={selectedPalette}
+              backLabel={
+                paletteDetailReturnView === "library"
+                  ? "Library"
+                  : paletteDetailReturnView === "collection-detail"
+                    ? selectedCollection?.name ?? "Collection"
+                    : "Dashboard"
+              }
+              onBack={handleClosePaletteDetail}
             />
           </motion.div>
         );
@@ -673,7 +744,15 @@ export default function DashboardPage() {
   return (
     <>
       <Sidebar
-        activeView={activeView === "collection-detail" ? "collections" : activeView}
+        activeView={
+          activeView === "collection-detail"
+            ? "collections"
+            : activeView === "palette-detail"
+              ? paletteDetailReturnView === "collection-detail"
+                ? "collections"
+                : paletteDetailReturnView
+              : activeView
+        }
         setActiveView={handleSidebarViewChange}
       />
       <div className="flex-1 flex flex-col md:ml-[220px] overflow-hidden w-full relative">
