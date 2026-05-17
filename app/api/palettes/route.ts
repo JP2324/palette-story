@@ -3,6 +3,7 @@ import { auth } from "@clerk/nextjs/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/db/mongodb"
 import { deleteImageKitFile } from "@/lib/imagekit/deleteFile"
+import { narrativeStyles, type NarrativeStyle } from "@/lib/types/narrative"
 import {
   getCollectionsCollection,
   getPalettesCollection,
@@ -30,6 +31,11 @@ export async function GET() {
       colors: doc.colors,
       origin: doc.origin,
       narrativeExcerpt: doc.narrativeExcerpt,
+      narrativeCinematic: doc.narrativeCinematic,
+      narrativeSparse: doc.narrativeSparse,
+      narrativePoetic: doc.narrativePoetic,
+      narrativeStyle: doc.narrativeStyle,
+      narrativeGeneratedAt: doc.narrativeGeneratedAt?.toISOString(),
       isPublished: doc.isPublished,
       photoOrigin: doc.photoOrigin,
       originDetails: doc.originDetails,
@@ -54,6 +60,16 @@ type CollectionsCollection = Awaited<ReturnType<typeof getCollectionsCollection>
 type PhotoOriginMetadata = NonNullable<PaletteDocument["photoOrigin"]>
 type PhotoOriginParseResult =
   | { ok: true; value?: PhotoOriginMetadata }
+  | { ok: false; error: string }
+type PersistedNarrativeFields = {
+  narrativeStyle: NarrativeStyle
+  narrativeGeneratedAt: Date
+  narrativeCinematic?: string
+  narrativeSparse?: string
+  narrativePoetic?: string
+}
+type NarrativeFieldsParseResult =
+  | { ok: true; value?: PersistedNarrativeFields }
   | { ok: false; error: string }
 
 function isRequestRecord(value: unknown): value is Record<string, unknown> {
@@ -127,6 +143,76 @@ function getPhotoOrigin(rawPhotoOrigin: unknown): PhotoOriginParseResult {
       fileId,
       caption,
       description,
+    },
+  }
+}
+
+function getNarrativeFields(rawBody: unknown): NarrativeFieldsParseResult {
+  if (!isRequestRecord(rawBody)) {
+    return { ok: true, value: undefined }
+  }
+
+  const hasNarrativePayload = [
+    "narrativeCinematic",
+    "narrativeSparse",
+    "narrativePoetic",
+    "narrativeStyle",
+    "narrativeGeneratedAt",
+  ].some((key) => Object.prototype.hasOwnProperty.call(rawBody, key))
+
+  if (!hasNarrativePayload) {
+    return { ok: true, value: undefined }
+  }
+
+  const narrativeStyle =
+    typeof rawBody.narrativeStyle === "string" &&
+    narrativeStyles.includes(rawBody.narrativeStyle as NarrativeStyle)
+      ? (rawBody.narrativeStyle as NarrativeStyle)
+      : null
+
+  if (!narrativeStyle) {
+    return { ok: false, error: "Narrative style must be cinematic, sparse, or poetic" }
+  }
+
+  if (typeof rawBody.narrativeGeneratedAt !== "string" || !rawBody.narrativeGeneratedAt.trim()) {
+    return { ok: false, error: "Narrative generatedAt is required when saving a narrative" }
+  }
+
+  const narrativeGeneratedAt = new Date(rawBody.narrativeGeneratedAt)
+
+  if (Number.isNaN(narrativeGeneratedAt.getTime())) {
+    return { ok: false, error: "Narrative generatedAt must be a valid ISO date string" }
+  }
+
+  const narrativeByStyle = {
+    cinematic:
+      typeof rawBody.narrativeCinematic === "string" && rawBody.narrativeCinematic.trim()
+        ? rawBody.narrativeCinematic.trim()
+        : undefined,
+    sparse:
+      typeof rawBody.narrativeSparse === "string" && rawBody.narrativeSparse.trim()
+        ? rawBody.narrativeSparse.trim()
+        : undefined,
+    poetic:
+      typeof rawBody.narrativePoetic === "string" && rawBody.narrativePoetic.trim()
+        ? rawBody.narrativePoetic.trim()
+        : undefined,
+  }
+
+  const selectedNarrative = narrativeByStyle[narrativeStyle]
+
+  if (!selectedNarrative) {
+    return { ok: false, error: "Selected narrative text is missing" }
+  }
+
+  return {
+    ok: true,
+    value: {
+      narrativeStyle,
+      narrativeGeneratedAt,
+      ...(narrativeStyle === "cinematic" ? { narrativeCinematic: selectedNarrative } : {}),
+      ...(narrativeStyle === "sparse" ? { narrativeSparse: selectedNarrative } : {}),
+      ...(narrativeStyle === "poetic" ? { narrativePoetic: selectedNarrative } : {}),
     },
   }
 }
@@ -305,6 +391,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: photoOriginResult.error }, { status: 400 })
     }
 
+    const narrativeFieldsResult = getNarrativeFields(body)
+
+    if (narrativeFieldsResult.ok === false) {
+      return NextResponse.json({ error: narrativeFieldsResult.error }, { status: 400 })
+    }
+
     const now = new Date()
     const document = {
       clerkId: userId,
@@ -312,6 +404,7 @@ export async function POST(request: Request) {
       colors: body.colors,
       origin: body.origin as PaletteOrigin,
       narrativeExcerpt: "",
+      ...(narrativeFieldsResult.value ?? {}),
       isPublished: body.isPublished === true,
       photoOrigin: photoOriginResult.value,
       originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
@@ -504,6 +597,15 @@ export async function PATCH(request: Request) {
         )
       }
 
+      const narrativeFieldsResult = getNarrativeFields(body)
+
+      if (narrativeFieldsResult.ok === false) {
+        return NextResponse.json(
+          { success: false, error: narrativeFieldsResult.error },
+          { status: 400 }
+        )
+      }
+
       const existingPhotoFileId = getStoredPhotoFileId(existingPalette.photoOrigin)
       const shouldDeleteExistingPhoto =
         Boolean(existingPhotoFileId) &&
@@ -517,6 +619,11 @@ export async function PATCH(request: Request) {
         updatedAt: Date
         originDetails?: Record<string, string>
         photoOrigin?: PhotoOriginMetadata
+        narrativeCinematic?: string
+        narrativeSparse?: string
+        narrativePoetic?: string
+        narrativeStyle?: NarrativeStyle
+        narrativeGeneratedAt?: Date
       } = {
         name: trimmedName,
         colors,
@@ -539,6 +646,24 @@ export async function PATCH(request: Request) {
           updateSet.photoOrigin = photoOriginResult.value
         } else {
           updateUnset.photoOrigin = 1
+        }
+      }
+
+      if (narrativeFieldsResult.value) {
+        updateUnset.narrativeCinematic = 1
+        updateUnset.narrativeSparse = 1
+        updateUnset.narrativePoetic = 1
+
+        Object.assign(updateSet, narrativeFieldsResult.value)
+
+        if (narrativeFieldsResult.value.narrativeCinematic) {
+          delete updateUnset.narrativeCinematic
+        }
+        if (narrativeFieldsResult.value.narrativeSparse) {
+          delete updateUnset.narrativeSparse
+        }
+        if (narrativeFieldsResult.value.narrativePoetic) {
+          delete updateUnset.narrativePoetic
         }
       }
 

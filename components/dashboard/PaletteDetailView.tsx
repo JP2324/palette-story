@@ -33,6 +33,41 @@ function getOriginColor(origin: SerializedPalette["origin"]) {
   }
 }
 
+function getNarrativeStyleLabel(style: SerializedPalette["narrativeStyle"]) {
+  switch (style) {
+    case "cinematic":
+      return "Cinematic";
+    case "sparse":
+      return "Sparse";
+    case "poetic":
+      return "Poetic";
+    default:
+      return "";
+  }
+}
+
+function getSavedNarrative(palette: SerializedPalette) {
+  if (palette.narrativeStyle === "cinematic" && palette.narrativeCinematic?.trim()) {
+    return palette.narrativeCinematic.trim();
+  }
+
+  if (palette.narrativeStyle === "sparse" && palette.narrativeSparse?.trim()) {
+    return palette.narrativeSparse.trim();
+  }
+
+  if (palette.narrativeStyle === "poetic" && palette.narrativePoetic?.trim()) {
+    return palette.narrativePoetic.trim();
+  }
+
+  return (
+    palette.narrativeCinematic?.trim() ||
+    palette.narrativeSparse?.trim() ||
+    palette.narrativePoetic?.trim() ||
+    palette.narrativeExcerpt?.trim() ||
+    ""
+  );
+}
+
 function PhotoLightboxOverlay({
   imageUrl,
   isOpen,
@@ -134,7 +169,8 @@ export default function PaletteDetailView({
   const musicLink = palette.originDetails?.musicLink?.trim() ?? "";
   const musicNote = palette.originDetails?.musicNote?.trim() ?? "";
   const musicHref = /^https?:\/\//i.test(musicLink) ? musicLink : "";
-  const narrative = palette.narrativeExcerpt?.trim() ?? "";
+  const narrative = getSavedNarrative(palette);
+  const narrativeStyleLabel = getNarrativeStyleLabel(palette.narrativeStyle);
 
   const renderOriginSection = () => {
     switch (palette.origin) {
@@ -316,7 +352,12 @@ export default function PaletteDetailView({
         {narrative && (
           <section className="rounded-[28px] border border-black/5 bg-white px-6 py-6 md:px-8 md:py-8">
             <h3 className="font-display font-medium text-2xl text-black/90">Narrative</h3>
-            <p className="mt-5 font-serif text-lg leading-8 text-black/70">
+            {narrativeStyleLabel && (
+              <span className="mt-5 inline-flex w-fit items-center rounded-full bg-black/[0.04] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-black/55">
+                {narrativeStyleLabel}
+              </span>
+            )}
+            <p className={`font-serif text-xl italic leading-9 text-black/70 ${narrativeStyleLabel ? "mt-4" : "mt-5"}`}>
               {narrative}
             </p>
           </section>

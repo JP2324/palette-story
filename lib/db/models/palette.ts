@@ -1,5 +1,6 @@
 import { ObjectId, Collection } from "mongodb"
 import { getDb } from "../mongodb"
+import type { NarrativeStyle } from "../../types/narrative"
 
 export type PaletteOrigin = "Photo" | "Music" | "Fragrance" | "Moment"
 
@@ -10,6 +11,11 @@ export type PaletteDocument = {
   colors: string[]
   origin: PaletteOrigin
   narrativeExcerpt: string
+  narrativeCinematic?: string
+  narrativeSparse?: string
+  narrativePoetic?: string
+  narrativeStyle?: NarrativeStyle
+  narrativeGeneratedAt?: Date
   isPublished: boolean
   photoOrigin?: {
     url: string

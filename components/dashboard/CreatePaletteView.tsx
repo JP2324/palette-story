@@ -12,6 +12,11 @@ import {
   Wind,
   Clock,
 } from "lucide-react";
+import type {
+  NarrativeGenerationRequest,
+  NarrativeGenerationResponse,
+  NarrativeStyle,
+} from "@/lib/types/narrative";
 import type { SerializedCollection } from "./types";
 
 type PaletteOrigin = "Photo" | "Music" | "Fragrance" | "Moment";
@@ -44,6 +49,12 @@ const ORIGIN_OPTIONS: { value: PaletteOrigin; label: string; icon: React.Element
   { value: "Fragrance", label: "Fragrance", icon: Wind },
   { value: "Moment", label: "Moment", icon: Clock },
 ];
+const NARRATIVE_STYLE_ORDER: NarrativeStyle[] = ["cinematic", "sparse", "poetic"];
+const NARRATIVE_STYLE_LABELS: Record<NarrativeStyle, string> = {
+  cinematic: "Cinematic",
+  sparse: "Sparse",
+  poetic: "Poetic",
+};
 
 function ToggleSwitch({ isOn, onToggle }: { isOn: boolean; onToggle: () => void }) {
   return (
@@ -72,6 +83,77 @@ function getImageKitUploadUrl(response: UploadResponse) {
   }
 
   return "";
+}
+
+function getNarrativeOriginType(origin: PaletteOrigin | null): NarrativeGenerationRequest["originType"] {
+  switch (origin) {
+    case "Photo":
+      return "photo";
+    case "Music":
+      return "music";
+    case "Fragrance":
+      return "fragrance";
+    case "Moment":
+      return "moment";
+    default:
+      return null;
+  }
+}
+
+function joinNarrativeRequirements(requirements: string[]) {
+  if (requirements.length <= 1) {
+    return requirements[0] ?? "";
+  }
+
+  if (requirements.length === 2) {
+    return `${requirements[0]} and ${requirements[1]}`;
+  }
+
+  return `${requirements.slice(0, -1).join(", ")}, and ${requirements[requirements.length - 1]}`;
+}
+
+function buildNarrativeHint(requirements: string[]) {
+  const sentence = joinNarrativeRequirements(requirements);
+
+  if (!sentence) {
+    return "";
+  }
+
+  return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)} to generate a narrative.`;
+}
+
+function getSelectedNarrativePayload(
+  narratives: NarrativeGenerationResponse | null,
+  selectedStyle: NarrativeStyle | null
+) {
+  if (!narratives || !selectedStyle) {
+    return undefined;
+  }
+
+  const narrativeGeneratedAt = new Date().toISOString();
+
+  switch (selectedStyle) {
+    case "cinematic":
+      return {
+        narrativeCinematic: narratives.cinematic,
+        narrativeStyle: selectedStyle,
+        narrativeGeneratedAt,
+      };
+    case "sparse":
+      return {
+        narrativeSparse: narratives.sparse,
+        narrativeStyle: selectedStyle,
+        narrativeGeneratedAt,
+      };
+    case "poetic":
+      return {
+        narrativePoetic: narratives.poetic,
+        narrativeStyle: selectedStyle,
+        narrativeGeneratedAt,
+      };
+    default:
+      return undefined;
+  }
 }
 
 function PhotoPreviewOverlay({
@@ -190,6 +272,12 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState("");
+  const [generatedNarratives, setGeneratedNarratives] =
+    useState<NarrativeGenerationResponse | null>(null);
+  const [selectedNarrativeStyle, setSelectedNarrativeStyle] = useState<NarrativeStyle | null>(null);
+  const [isGeneratingNarrative, setIsGeneratingNarrative] = useState(false);
+  const [narrativeError, setNarrativeError] = useState("");
+  const [narrativeSelectionError, setNarrativeSelectionError] = useState("");
 
   useEffect(() => {
     return () => {
@@ -212,6 +300,54 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
   const openColorPicker = (index: number) => {
     colorInputRefs.current[index]?.click();
   };
+
+  const activeColors = colors.slice(0, colorCount);
+  const narrativeRequirements: string[] = [];
+
+  if (!paletteName.trim()) {
+    narrativeRequirements.push("add a palette name");
+  }
+
+  if (activeColors.length === 0) {
+    narrativeRequirements.push("choose at least one color");
+  }
+
+  switch (selectedOrigin) {
+    case "Photo":
+      if (!photoPreviewUrl.trim()) {
+        narrativeRequirements.push("upload a photo");
+      }
+      if (!photoDescription.trim()) {
+        narrativeRequirements.push("describe your photo");
+      }
+      break;
+    case "Music":
+      if (!musicName.trim()) {
+        narrativeRequirements.push("add a track name");
+      }
+      if (!musicNote.trim()) {
+        narrativeRequirements.push("write a reflection about the music");
+      }
+      break;
+    case "Fragrance":
+      if (!fragranceName.trim()) {
+        narrativeRequirements.push("name the fragrance");
+      }
+      if (!fragranceDescription.trim()) {
+        narrativeRequirements.push("describe the fragrance");
+      }
+      break;
+    case "Moment":
+      if (!momentText.trim()) {
+        narrativeRequirements.push("describe the moment");
+      }
+      break;
+    default:
+      break;
+  }
+
+  const canGenerateNarrative = narrativeRequirements.length === 0 && !isGeneratingNarrative;
+  const narrativeHint = buildNarrativeHint(narrativeRequirements);
 
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -353,9 +489,95 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
     };
   };
 
+  const handleGenerateNarrative = async () => {
+    if (!canGenerateNarrative) {
+      return;
+    }
+
+    setNarrativeError("");
+    setNarrativeSelectionError("");
+    setIsGeneratingNarrative(true);
+
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 30000);
+
+    try {
+      const requestBody: NarrativeGenerationRequest = {
+        colors: activeColors,
+        originType: getNarrativeOriginType(selectedOrigin),
+        photoCaption: photoCaption.trim() || undefined,
+        photoDescription: photoDescription.trim() || undefined,
+        trackName: musicName.trim() || undefined,
+        musicNote: musicNote.trim() || undefined,
+        fragranceName: fragranceName.trim() || undefined,
+        fragranceDescription: fragranceDescription.trim() || undefined,
+        momentText: momentText.trim() || undefined,
+      };
+
+      const response = await fetch("/api/palettes/generate-narrative", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify(requestBody),
+      });
+
+      const data = (await response.json().catch(() => null)) as
+        | (NarrativeGenerationResponse & { error?: string })
+        | { error?: string }
+        | null;
+
+      if (!response.ok) {
+        if (response.status === 401) {
+          setNarrativeError("Please sign in again to generate a narrative.");
+          return;
+        }
+
+        setNarrativeError(
+          data && typeof data.error === "string"
+            ? data.error
+            : "Narrative generation failed. Please try again."
+        );
+        return;
+      }
+
+      if (
+        !data ||
+        typeof data.cinematic !== "string" ||
+        typeof data.sparse !== "string" ||
+        typeof data.poetic !== "string"
+      ) {
+        setNarrativeError("Narrative generation failed. Please try again.");
+        return;
+      }
+
+      setGeneratedNarratives({
+        cinematic: data.cinematic,
+        sparse: data.sparse,
+        poetic: data.poetic,
+      });
+      setSelectedNarrativeStyle(null);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        setNarrativeError("This is taking longer than expected. Please try again.");
+      } else if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setNarrativeError("You're offline. Check your connection and try again.");
+      } else {
+        setNarrativeError("We couldn't reach the narrative service. Please try again.");
+      }
+    } finally {
+      window.clearTimeout(timeoutId);
+      setIsGeneratingNarrative(false);
+    }
+  };
+
   const handleSubmit = async () => {
     setSubmitError("");
     if (!validate()) return;
+
+    if (generatedNarratives && !selectedNarrativeStyle) {
+      setNarrativeSelectionError("Select one of the generated narratives before saving this palette.");
+      return;
+    }
 
     if (selectedOrigin === "Photo" && photoFile && photoFile.type !== "image/jpeg") {
       setPhotoError(JPEG_ERROR_MESSAGE);
@@ -393,6 +615,11 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
         break;
     }
 
+    const narrativePayload = getSelectedNarrativePayload(
+      generatedNarratives,
+      selectedNarrativeStyle
+    );
+
     try {
       const res = await fetch("/api/palettes", {
         method: "POST",
@@ -405,6 +632,7 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
           collectionId: addToCollection && selectedCollectionId ? selectedCollectionId : undefined,
           photoOrigin,
           originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
+          ...(narrativePayload ?? {}),
         }),
       });
 
@@ -789,7 +1017,111 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
         </AnimatePresence>
       </section>
 
-      {/* ---- Section 4: Settings ---- */}
+      {/* ---- Section 4: Narrative ---- */}
+      <section className="mb-10">
+        <span className="text-[10px] uppercase font-bold tracking-widest text-black/40 block mb-4">
+          Narrative
+        </span>
+
+        <motion.button
+          type="button"
+          onClick={handleGenerateNarrative}
+          disabled={!canGenerateNarrative}
+          whileHover={canGenerateNarrative ? { scale: 1.01 } : {}}
+          transition={{ type: "spring", stiffness: 400, damping: 20 }}
+          className={`w-full rounded-[24px] border px-5 py-4 text-left transition-colors ${
+            canGenerateNarrative
+              ? "border-black/10 bg-white hover:border-black/20 hover:bg-black/[0.02]"
+              : "cursor-not-allowed border-[#E0DCD4] bg-black/[0.02] opacity-60"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="text-sm font-medium text-black/80">
+                {generatedNarratives ? "Regenerate Narrative" : "Generate Narrative"}
+              </p>
+              <p className="mt-1 text-xs text-black/45">
+                Create Cinematic, Sparse, and Poetic narrative directions in one pass.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-sm font-medium text-black/60">
+              {isGeneratingNarrative ? (
+                <>
+                  <span className="h-4 w-4 rounded-full border border-black/20 border-t-black/70 animate-spin" />
+                  Generating...
+                </>
+              ) : (
+                <span>{generatedNarratives ? "Generate again" : "Generate"}</span>
+              )}
+            </div>
+          </div>
+        </motion.button>
+
+        {!canGenerateNarrative && narrativeHint && (
+          <p className="mt-3 text-xs text-black/45">{narrativeHint}</p>
+        )}
+
+        {narrativeError && (
+          <p className="mt-3 text-xs text-red-500">{narrativeError}</p>
+        )}
+
+        <AnimatePresence>
+          {generatedNarratives && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.18 }}
+              className="mt-5 grid gap-3"
+            >
+              {NARRATIVE_STYLE_ORDER.map((style) => {
+                const isSelected = selectedNarrativeStyle === style;
+
+                return (
+                  <motion.button
+                    key={style}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => {
+                      setSelectedNarrativeStyle(style);
+                      if (narrativeSelectionError) {
+                        setNarrativeSelectionError("");
+                      }
+                    }}
+                    whileHover={{ scale: 1.01 }}
+                    transition={{ type: "spring", stiffness: 320, damping: 24 }}
+                    className={`rounded-[24px] border px-5 py-5 text-left transition-colors ${
+                      isSelected
+                        ? "border-[#111111] bg-black/[0.03]"
+                        : "border-[#E0DCD4] bg-white hover:border-black/20"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-[10px] uppercase font-bold tracking-widest text-black/40">
+                        {NARRATIVE_STYLE_LABELS[style]}
+                      </span>
+                      {isSelected && (
+                        <span className="text-[10px] uppercase font-bold tracking-widest text-black/50">
+                          Selected
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-3 font-serif text-base italic leading-7 text-black/70">
+                      {generatedNarratives[style]}
+                    </p>
+                  </motion.button>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {narrativeSelectionError && (
+          <p className="mt-3 text-xs text-red-500">{narrativeSelectionError}</p>
+        )}
+      </section>
+
+      {/* ---- Section 5: Settings ---- */}
       <section className="mb-10">
         <span className="text-[10px] uppercase font-bold tracking-widest text-black/40 block mb-4">
           Settings
@@ -849,7 +1181,7 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
         </div>
       </section>
 
-      {/* ---- Section 5: Submit ---- */}
+      {/* ---- Section 6: Submit ---- */}
       <section className="mb-8">
         <motion.button
           type="button"

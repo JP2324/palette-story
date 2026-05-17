@@ -21,6 +21,28 @@ interface PaletteCardProps {
   onOpenPalette?: (palette: SerializedPalette) => void;
 }
 
+function getSavedNarrative(palette: SerializedPalette) {
+  if (palette.narrativeStyle === 'cinematic' && palette.narrativeCinematic?.trim()) {
+    return palette.narrativeCinematic.trim();
+  }
+
+  if (palette.narrativeStyle === 'sparse' && palette.narrativeSparse?.trim()) {
+    return palette.narrativeSparse.trim();
+  }
+
+  if (palette.narrativeStyle === 'poetic' && palette.narrativePoetic?.trim()) {
+    return palette.narrativePoetic.trim();
+  }
+
+  return (
+    palette.narrativeCinematic?.trim() ||
+    palette.narrativeSparse?.trim() ||
+    palette.narrativePoetic?.trim() ||
+    palette.narrativeExcerpt?.trim() ||
+    null
+  );
+}
+
 export default function PaletteCard({
   palette,
   cardId,
@@ -60,9 +82,9 @@ export default function PaletteCard({
 
   const originStyles = getOriginColor(palette.origin);
 
-  // Narrative fallback logic: prefer narrativeExcerpt, fall back to originDetails
   const displayExcerpt = (() => {
-    if (palette.narrativeExcerpt?.trim()) return palette.narrativeExcerpt;
+    const savedNarrative = getSavedNarrative(palette);
+    if (savedNarrative) return savedNarrative;
     const od = palette.originDetails;
     if (!od) return null;
     switch (palette.origin) {

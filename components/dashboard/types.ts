@@ -1,9 +1,16 @@
+import type { NarrativeStyle } from "@/lib/types/narrative";
+
 export type SerializedPalette = {
   _id: string;
   name: string;
   colors: string[];
   origin: "Photo" | "Music" | "Fragrance" | "Moment";
   narrativeExcerpt: string;
+  narrativeCinematic?: string;
+  narrativeSparse?: string;
+  narrativePoetic?: string;
+  narrativeStyle?: NarrativeStyle;
+  narrativeGeneratedAt?: string;
   isPublished: boolean;
   photoOrigin?: {
     url: string;
