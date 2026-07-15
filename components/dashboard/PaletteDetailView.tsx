@@ -3,8 +3,13 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowLeft, ExternalLink, X } from "lucide-react";
+import { ArrowLeft, Check, Copy, ExternalLink, X } from "lucide-react";
 import type { SerializedPalette } from "./types";
+import {
+  getNarrativeStyleLabel,
+  getOriginColor,
+  getSavedNarrative,
+} from "@/lib/palettes/presentation";
 
 interface PaletteDetailViewProps {
   palette: SerializedPalette;
@@ -16,56 +21,6 @@ interface PhotoLightboxOverlayProps {
   imageUrl: string;
   isOpen: boolean;
   onClose: () => void;
-}
-
-function getOriginColor(origin: SerializedPalette["origin"]) {
-  switch (origin) {
-    case "Photo":
-      return { bg: "#A5B4C7", text: "#2C3A4D" };
-    case "Music":
-      return { bg: "#E6B95C", text: "#5C4716" };
-    case "Fragrance":
-      return { bg: "#E2B6B3", text: "#5C3835" };
-    case "Moment":
-      return { bg: "#B0C4B1", text: "#3E503F" };
-    default:
-      return { bg: "#EAE5D9", text: "#4A463B" };
-  }
-}
-
-function getNarrativeStyleLabel(style: SerializedPalette["narrativeStyle"]) {
-  switch (style) {
-    case "cinematic":
-      return "Cinematic";
-    case "sparse":
-      return "Sparse";
-    case "poetic":
-      return "Poetic";
-    default:
-      return "";
-  }
-}
-
-function getSavedNarrative(palette: SerializedPalette) {
-  if (palette.narrativeStyle === "cinematic" && palette.narrativeCinematic?.trim()) {
-    return palette.narrativeCinematic.trim();
-  }
-
-  if (palette.narrativeStyle === "sparse" && palette.narrativeSparse?.trim()) {
-    return palette.narrativeSparse.trim();
-  }
-
-  if (palette.narrativeStyle === "poetic" && palette.narrativePoetic?.trim()) {
-    return palette.narrativePoetic.trim();
-  }
-
-  return (
-    palette.narrativeCinematic?.trim() ||
-    palette.narrativeSparse?.trim() ||
-    palette.narrativePoetic?.trim() ||
-    palette.narrativeExcerpt?.trim() ||
-    ""
-  );
 }
 
 function PhotoLightboxOverlay({
@@ -155,7 +110,9 @@ export default function PaletteDetailView({
   onBack,
 }: PaletteDetailViewProps) {
   const [isPhotoLightboxOpen, setIsPhotoLightboxOpen] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const originStyles = getOriginColor(palette.origin);
+  const sharePath = `/palette/${palette._id}/share`;
   const photoUrl = palette.photoOrigin?.url?.trim() ?? "";
   const photoCaption = palette.photoOrigin?.caption?.trim() ?? "";
   const photoDescription =
@@ -171,6 +128,47 @@ export default function PaletteDetailView({
   const musicHref = /^https?:\/\//i.test(musicLink) ? musicLink : "";
   const narrative = getSavedNarrative(palette);
   const narrativeStyleLabel = getNarrativeStyleLabel(palette.narrativeStyle);
+
+  useEffect(() => {
+    if (copyStatus === "idle") {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setCopyStatus("idle");
+    }, 2200);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [copyStatus]);
+
+  const handleCopyShareLink = async () => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const shareUrl = `${window.location.origin}${sharePath}`;
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = shareUrl;
+        textArea.setAttribute("readonly", "");
+        textArea.style.position = "absolute";
+        textArea.style.left = "-9999px";
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+      }
+
+      setCopyStatus("copied");
+    } catch (error) {
+      console.error("Failed to copy share link:", error);
+      setCopyStatus("error");
+    }
+  };
 
   const renderOriginSection = () => {
     switch (palette.origin) {
@@ -364,21 +362,56 @@ export default function PaletteDetailView({
         )}
 
         <section className="rounded-[28px] border border-dashed border-black/10 bg-white/80 px-6 py-6 md:px-8 md:py-8">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
             <div>
               <h3 className="font-display font-medium text-2xl text-black/90">Export Card</h3>
               <p className="mt-2 text-sm text-black/45">
-                A shareable export is on the way.
+                Open the share card in a new tab or quickly copy its local link.
               </p>
             </div>
 
-            <button
-              type="button"
-              disabled
-              className="inline-flex items-center justify-center rounded-full border border-black/10 bg-black/[0.03] px-5 py-2.5 text-sm font-medium text-black/35 cursor-not-allowed"
-            >
-              Export Card
-            </button>
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+              <a
+                href={sharePath}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-white px-5 py-2.5 text-sm font-medium text-black/75 transition hover:border-black/20 hover:text-black"
+              >
+                Open Link
+                <ExternalLink className="h-4 w-4" />
+              </a>
+
+              <button
+                type="button"
+                onClick={handleCopyShareLink}
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-black/10 bg-white px-4 py-2.5 text-sm font-medium text-black/75 transition hover:border-black/20 hover:text-black"
+              >
+                {copyStatus === "copied" ? (
+                  <>
+                    <Check className="h-4 w-4" />
+                    Copied
+                  </>
+                ) : copyStatus === "error" ? (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Retry
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4" />
+                    Copy
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                disabled
+                className="inline-flex items-center justify-center rounded-full border border-black/10 bg-black/[0.03] px-5 py-2.5 text-sm font-medium text-black/35 cursor-not-allowed"
+              >
+                Export Card
+              </button>
+            </div>
           </div>
         </section>
       </div>
