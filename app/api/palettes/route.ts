@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { auth } from "@clerk/nextjs/server"
+import { auth, currentUser } from "@clerk/nextjs/server"
 import { ObjectId } from "mongodb"
 import clientPromise from "@/lib/db/mongodb"
 import { deleteImageKitFile } from "@/lib/imagekit/deleteFile"
@@ -341,6 +341,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
 
+    // Fetch full Clerk user to derive authorName for the Explore page
+    const user = await currentUser()
+    const clerkFirstName = user?.firstName?.trim() || ""
+    const clerkLastName = user?.lastName?.trim() || ""
+    const authorName = clerkFirstName
+      ? `${clerkFirstName} ${clerkLastName ? clerkLastName[0] + "." : ""}`.trim()
+      : user?.username?.trim() || "Anonymous"
+
     const body = await request.json()
 
     // Validate required fields
@@ -408,6 +416,8 @@ export async function POST(request: Request) {
       isPublished: body.isPublished === true,
       photoOrigin: photoOriginResult.value,
       originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
+      authorName,
+      remixCount: 0,
       createdAt: now,
       updatedAt: now,
     }

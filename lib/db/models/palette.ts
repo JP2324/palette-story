@@ -33,6 +33,8 @@ export type PaletteDocument = {
     musicNote?: string
     photoSourceNote?: string
   }
+  authorName?: string
+  remixCount?: number
   createdAt: Date
   updatedAt: Date
 }
