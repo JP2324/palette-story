@@ -234,6 +234,8 @@ export default function DashboardPage() {
   const [deletingPaletteId, setDeletingPaletteId] = useState<string | null>(null);
   const [pendingDeletePaletteId, setPendingDeletePaletteId] = useState<string | null>(null);
   const [paletteErrors, setPaletteErrors] = useState<Record<string, string>>({});
+  const [remixColors, setRemixColors] = useState<string[] | null>(null);
+  const [remixSourcePaletteId, setRemixSourcePaletteId] = useState<string | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -368,8 +370,17 @@ export default function DashboardPage() {
 
   const handleCreateSuccess = () => {
     setActiveView("dashboard");
+    setRemixColors(null);
+    setRemixSourcePaletteId(null);
     fetchData();
   };
+
+  const handleRemix = useCallback((colors: string[], sourcePaletteId: string) => {
+    setRemixColors(colors);
+    setRemixSourcePaletteId(sourcePaletteId);
+    setSelectedPalette(null);
+    setActiveView("create");
+  }, []);
 
   const handleCollectionClick = (collection: SerializedCollection) => {
     setSelectedCollection(collection);
@@ -655,7 +666,7 @@ export default function DashboardPage() {
             transition={{ duration: 0.2, ease: "easeOut" }}
             className="w-full"
           >
-            <ExploreView />
+            <ExploreView onRemix={handleRemix} />
           </motion.div>
         );
 
@@ -671,8 +682,14 @@ export default function DashboardPage() {
           >
             <CreatePaletteView
               collections={collections}
-              onBack={() => setActiveView("dashboard")}
+              onBack={() => {
+                setRemixColors(null);
+                setRemixSourcePaletteId(null);
+                setActiveView("dashboard");
+              }}
               onSuccess={handleCreateSuccess}
+              remixColors={remixColors ?? undefined}
+              remixSourcePaletteId={remixSourcePaletteId ?? undefined}
             />
           </motion.div>
         );

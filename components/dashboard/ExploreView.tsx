@@ -35,7 +35,7 @@ function getOriginColor(origin: string) {
   }
 }
 
-function CommunityPaletteCard({ palette }: { palette: ExplorePalette }) {
+function CommunityPaletteCard({ palette, onRemix }: { palette: ExplorePalette; onRemix: (colors: string[], sourcePaletteId: string) => void }) {
   const originStyles = getOriginColor(palette.origin);
 
   return (
@@ -76,7 +76,10 @@ function CommunityPaletteCard({ palette }: { palette: ExplorePalette }) {
           <span className="text-xs font-medium text-[#E6B95C]">↺ {palette.remixCount}</span>
         </div>
 
-        <button className="w-full bg-transparent border border-black/10 text-black/80 text-xs font-bold uppercase tracking-widest py-2.5 rounded-full hover:bg-black/5 transition-colors">
+        <button
+          onClick={() => onRemix(palette.colors, palette._id)}
+          className="w-full bg-transparent border border-black/10 text-black/80 text-xs font-bold uppercase tracking-widest py-2.5 rounded-full hover:bg-black/5 transition-colors"
+        >
           Write Your Story
         </button>
       </div>
@@ -119,7 +122,7 @@ function CardSkeleton() {
   );
 }
 
-export default function ExploreView() {
+export default function ExploreView({ onRemix }: { onRemix: (colors: string[], sourcePaletteId: string) => void }) {
   const [spotlight, setSpotlight] = useState<ExplorePalette | null>(null);
   const [palettes, setPalettes] = useState<ExplorePalette[]>([]);
   const [page, setPage] = useState(1);
@@ -265,7 +268,7 @@ export default function ExploreView() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 h-auto">
               {palettes.map((palette) => (
                 <div key={palette._id} className="h-full">
-                  <CommunityPaletteCard palette={palette} />
+                  <CommunityPaletteCard palette={palette} onRemix={onRemix} />
                 </div>
               ))}
             </div>

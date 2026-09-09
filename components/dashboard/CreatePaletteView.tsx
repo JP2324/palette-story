@@ -37,6 +37,8 @@ interface CreatePaletteViewProps {
   collections: SerializedCollection[];
   onBack: () => void;
   onSuccess: () => void;
+  remixColors?: string[];
+  remixSourcePaletteId?: string;
 }
 
 const DEFAULT_COLOR = "#9E9E9E";
@@ -234,7 +236,7 @@ function PhotoPreviewOverlay({
   );
 }
 
-export default function CreatePaletteView({ collections, onBack, onSuccess }: CreatePaletteViewProps) {
+export default function CreatePaletteView({ collections, onBack, onSuccess, remixColors, remixSourcePaletteId }: CreatePaletteViewProps) {
   // Color selection state
   const [colorCount, setColorCount] = useState(4);
   const [colors, setColors] = useState<string[]>(Array(6).fill(DEFAULT_COLOR));
@@ -290,6 +292,15 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
       }
     };
   }, []);
+
+  // Pre-fill colors when remixing another palette
+  useEffect(() => {
+    if (remixColors && remixColors.length >= 3 && remixColors.length <= 6) {
+      const padded = [...remixColors, ...Array(6 - remixColors.length).fill(DEFAULT_COLOR)];
+      setColors(padded);
+      setColorCount(remixColors.length);
+    }
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleColorChange = (index: number, color: string) => {
     const newColors = [...colors];
@@ -633,6 +644,7 @@ export default function CreatePaletteView({ collections, onBack, onSuccess }: Cr
           photoOrigin,
           originDetails: Object.keys(originDetails).length > 0 ? originDetails : undefined,
           ...(narrativePayload ?? {}),
+          ...(remixSourcePaletteId ? { remixSourcePaletteId } : {}),
         }),
       });
 

@@ -475,6 +475,23 @@ export async function POST(request: Request) {
       }
     }
 
+    // Increment remix count on the source palette if this is a remix
+    if (
+      typeof body.remixSourcePaletteId === "string" &&
+      body.remixSourcePaletteId.trim() &&
+      ObjectId.isValid(body.remixSourcePaletteId)
+    ) {
+      try {
+        await palettesCollection.updateOne(
+          { _id: new ObjectId(body.remixSourcePaletteId) },
+          { $inc: { remixCount: 1 } }
+        )
+      } catch (remixError) {
+        // Log but don't fail the palette creation if remix count update fails
+        console.error("Failed to increment remix count:", remixError)
+      }
+    }
+
     return NextResponse.json(
       { _id: result.insertedId.toString(), success: true },
       { status: 201 }
