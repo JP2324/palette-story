@@ -10,6 +10,12 @@ interface CollectionsRowProps {
   palettes: SerializedPalette[];
   onCollectionClick: (collection: SerializedCollection) => void;
   onRefetch?: () => void;
+  openMenuCollectionId: string | null;
+  onToggleCollectionMenu: (collectionId: string) => void;
+  onCloseCollectionMenu: (collectionId: string) => void;
+  onRequestDeleteCollection: (collectionId: string) => void;
+  onRequestEmptyCollection: (collectionId: string) => void;
+  isCollectionMenuDisabled: boolean;
 }
 
 export default function CollectionsRow({
@@ -17,6 +23,12 @@ export default function CollectionsRow({
   palettes,
   onCollectionClick,
   onRefetch,
+  openMenuCollectionId,
+  onToggleCollectionMenu,
+  onCloseCollectionMenu,
+  onRequestDeleteCollection,
+  onRequestEmptyCollection,
+  isCollectionMenuDisabled,
 }: CollectionsRowProps) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
 
@@ -73,6 +85,12 @@ export default function CollectionsRow({
                 <CollectionCard
                   collection={collection}
                   onClick={() => onCollectionClick(collection)}
+                  isMenuOpen={openMenuCollectionId === collection._id}
+                  onToggleMenu={onToggleCollectionMenu}
+                  onCloseMenu={onCloseCollectionMenu}
+                  onRequestDelete={onRequestDeleteCollection}
+                  onRequestEmpty={onRequestEmptyCollection}
+                  isMenuDisabled={isCollectionMenuDisabled}
                 />
               </div>
             ))}

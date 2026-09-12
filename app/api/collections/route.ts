@@ -114,3 +114,83 @@ export async function POST(request: Request) {
     )
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const { userId } = await auth()
+
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const { searchParams } = new URL(request.url)
+    const id = searchParams.get("id")
+
+    if (!id || !ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Valid collection ID is required" }, { status: 400 })
+    }
+
+    const collection = await getCollectionsCollection()
+    const result = await collection.deleteOne({
+      _id: new ObjectId(id),
+      clerkId: userId,
+    })
+
+    if (result.deletedCount === 0) {
+      return NextResponse.json({ error: "Collection not found" }, { status: 404 })
+    }
+
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    console.error("Failed to delete collection:", error)
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    )
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const { userId } = await auth()
+
+    if (!userId) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
+    }
+
+    const body = await request.json()
+    const id = body.id
+
+    if (!id || !ObjectId.isValid(id)) {
+      return NextResponse.json({ error: "Valid collection ID is required" }, { status: 400 })
+    }
+
+    if (body.action === "empty") {
+      const collection = await getCollectionsCollection()
+      const result = await collection.updateOne(
+        { _id: new ObjectId(id), clerkId: userId },
+        {
+          $set: {
+            paletteIds: [],
+            previewColors: [],
+            updatedAt: new Date(),
+          },
+        }
+      )
+
+      if (result.matchedCount === 0) {
+        return NextResponse.json({ error: "Collection not found" }, { status: 404 })
+      }
+
+      return NextResponse.json({ success: true })
+    }
+
+    return NextResponse.json({ error: "Invalid action" }, { status: 400 })
+  } catch (error) {
+    console.error("Failed to update collection:", error)
+    return NextResponse.json(
+      { error: "Internal server error" },
+      { status: 500 }
+    )
+  }
+}

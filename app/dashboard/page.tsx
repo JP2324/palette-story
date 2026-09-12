@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import ReactDOM from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trash2 } from 'lucide-react';
+import { Trash2, FolderX } from 'lucide-react';
 import Sidebar, { ActiveView as SidebarActiveView } from '@/components/dashboard/Sidebar';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import RecentPalettes from '@/components/dashboard/RecentPalettes';
@@ -20,6 +20,159 @@ type PaletteDetailReturnView = "dashboard" | "library" | "collection-detail";
 type DashboardView = SidebarActiveView | "collection-detail" | "palette-detail";
 const DELETE_ERROR_MESSAGE = "Failed to delete. Please try again later.";
 const DELETE_OVERLAY_EXIT_MS = 150;
+
+type CollectionActionType = "delete" | "empty";
+type PendingCollectionAction = {
+  collectionId: string;
+  action: CollectionActionType;
+};
+
+type CollectionActionOverlayProps = {
+  isOpen: boolean;
+  actionType: CollectionActionType | null;
+  isProcessing: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+};
+
+function CollectionActionOverlay({
+  isOpen,
+  actionType,
+  isProcessing,
+  onCancel,
+  onConfirm,
+}: CollectionActionOverlayProps) {
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const confirmButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined") {
+      return;
+    }
+
+    const previousActiveElement =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+
+    const getFocusableButtons = () =>
+      [cancelButtonRef.current, confirmButtonRef.current].filter(
+        (button): button is HTMLButtonElement => button !== null
+      );
+
+    document.body.style.overflow = "hidden";
+    cancelButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const focusableButtons = getFocusableButtons();
+      if (focusableButtons.length === 0) {
+        return;
+      }
+
+      const currentIndex = focusableButtons.indexOf(document.activeElement as HTMLButtonElement);
+      event.preventDefault();
+
+      const nextIndex = event.shiftKey
+        ? currentIndex <= 0
+          ? focusableButtons.length - 1
+          : currentIndex - 1
+        : currentIndex === -1 || currentIndex === focusableButtons.length - 1
+          ? 0
+          : currentIndex + 1;
+
+      focusableButtons[nextIndex].focus();
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+      previousActiveElement?.focus();
+    };
+  }, [isOpen]);
+
+  if (typeof document === "undefined") {
+    return null;
+  }
+
+  const isDelete = actionType === "delete";
+  const title = isDelete ? "Delete collection?" : "Empty collection?";
+  const description = isDelete
+    ? "This will permanently delete this collection. Your palettes won\u2019t be affected."
+    : "This will remove all palettes from this collection. The palettes themselves won\u2019t be deleted.";
+  const confirmLabel = isDelete ? "Delete" : "Empty";
+  const processingLabel = isDelete ? "Deleting\u2026" : "Emptying\u2026";
+  const IconComponent = isDelete ? Trash2 : FolderX;
+
+  return ReactDOM.createPortal(
+    <AnimatePresence>
+      {isOpen && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 px-4 backdrop-blur-md"
+        >
+          <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="collection-action-title"
+            aria-describedby="collection-action-description"
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
+            className="w-full max-w-[320px] rounded-2xl border border-white/10 bg-[#111111] p-6 text-center shadow-sm"
+          >
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/5">
+              <IconComponent className="h-7 w-7 text-[#E2B6B3]" />
+            </div>
+
+            <h2
+              id="collection-action-title"
+              className="font-display font-bold text-2xl text-white"
+            >
+              {title}
+            </h2>
+            <p
+              id="collection-action-description"
+              className="mt-2 text-sm text-white/50"
+            >
+              {description}
+            </p>
+
+            <div className="mt-6 grid grid-cols-2 gap-3">
+              <button
+                ref={cancelButtonRef}
+                type="button"
+                onClick={onCancel}
+                disabled={isProcessing}
+                className="rounded-full border border-white/10 px-4 py-2.5 text-sm font-medium text-white/70 transition hover:bg-white/5 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                ref={confirmButtonRef}
+                type="button"
+                onClick={onConfirm}
+                disabled={isProcessing}
+                className="rounded-full bg-[#E2B6B3] px-4 py-2.5 text-sm font-medium text-[#5C3835] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                {isProcessing ? processingLabel : confirmLabel}
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body
+  );
+}
 
 type DeletePaletteOverlayProps = {
   isOpen: boolean;
@@ -236,6 +389,10 @@ export default function DashboardPage() {
   const [paletteErrors, setPaletteErrors] = useState<Record<string, string>>({});
   const [remixColors, setRemixColors] = useState<string[] | null>(null);
   const [remixSourcePaletteId, setRemixSourcePaletteId] = useState<string | null>(null);
+  const [openMenuCollectionId, setOpenMenuCollectionId] = useState<string | null>(null);
+  const [pendingCollectionAction, setPendingCollectionAction] = useState<PendingCollectionAction | null>(null);
+  const [isProcessingCollectionAction, setIsProcessingCollectionAction] = useState(false);
+  const collectionActionOverlayTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchData = useCallback(async () => {
     try {
@@ -321,6 +478,9 @@ export default function DashboardPage() {
       if (deleteOverlayTimeoutRef.current) {
         clearTimeout(deleteOverlayTimeoutRef.current);
       }
+      if (collectionActionOverlayTimeoutRef.current) {
+        clearTimeout(collectionActionOverlayTimeoutRef.current);
+      }
     };
   }, []);
 
@@ -403,6 +563,110 @@ export default function DashboardPage() {
   const handlePaletteInteraction = useCallback((paletteId: string) => {
     clearPaletteError(paletteId);
   }, [clearPaletteError]);
+
+  const handleToggleCollectionMenu = useCallback((collectionId: string) => {
+    setOpenMenuCollectionId((current) => (current === collectionId ? null : collectionId));
+  }, []);
+
+  const handleCloseCollectionMenu = useCallback((collectionId: string) => {
+    setOpenMenuCollectionId((current) => (current === collectionId ? null : current));
+  }, []);
+
+  const handleRequestDeleteCollection = useCallback((collectionId: string) => {
+    setOpenMenuCollectionId(null);
+    setPendingCollectionAction({ collectionId, action: "delete" });
+  }, []);
+
+  const handleRequestEmptyCollection = useCallback((collectionId: string) => {
+    setOpenMenuCollectionId(null);
+    setPendingCollectionAction({ collectionId, action: "empty" });
+  }, []);
+
+  const handleCancelCollectionAction = useCallback(() => {
+    if (isProcessingCollectionAction) {
+      return;
+    }
+    setPendingCollectionAction(null);
+  }, [isProcessingCollectionAction]);
+
+  const handleConfirmCollectionAction = useCallback(async () => {
+    if (!pendingCollectionAction) {
+      return;
+    }
+
+    const { collectionId, action } = pendingCollectionAction;
+    setIsProcessingCollectionAction(true);
+
+    try {
+      if (action === "delete") {
+        const response = await fetch(`/api/collections?id=${encodeURIComponent(collectionId)}`, {
+          method: "DELETE",
+        });
+
+        let payload: { success?: boolean } | null = null;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+
+        if (!response.ok || payload?.success !== true) {
+          throw new Error("Collection delete failed");
+        }
+
+        setPendingCollectionAction(null);
+        if (collectionActionOverlayTimeoutRef.current) {
+          clearTimeout(collectionActionOverlayTimeoutRef.current);
+        }
+        collectionActionOverlayTimeoutRef.current = setTimeout(() => {
+          setCollections((current) => current.filter((c) => c._id !== collectionId));
+          if (selectedCollection?._id === collectionId) {
+            setSelectedCollection(null);
+            setActiveView("collections");
+          }
+          setIsProcessingCollectionAction(false);
+          collectionActionOverlayTimeoutRef.current = null;
+        }, DELETE_OVERLAY_EXIT_MS);
+      } else if (action === "empty") {
+        const response = await fetch("/api/collections", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: collectionId, action: "empty" }),
+        });
+
+        let payload: { success?: boolean } | null = null;
+        try {
+          payload = await response.json();
+        } catch {
+          payload = null;
+        }
+
+        if (!response.ok || payload?.success !== true) {
+          throw new Error("Collection empty failed");
+        }
+
+        setPendingCollectionAction(null);
+        if (collectionActionOverlayTimeoutRef.current) {
+          clearTimeout(collectionActionOverlayTimeoutRef.current);
+        }
+        collectionActionOverlayTimeoutRef.current = setTimeout(() => {
+          setCollections((current) =>
+            current.map((c) =>
+              c._id === collectionId
+                ? { ...c, paletteIds: [], previewColors: [] }
+                : c
+            )
+          );
+          setIsProcessingCollectionAction(false);
+          collectionActionOverlayTimeoutRef.current = null;
+        }, DELETE_OVERLAY_EXIT_MS);
+      }
+    } catch (error) {
+      console.error("Failed collection action:", error);
+      setPendingCollectionAction(null);
+      setIsProcessingCollectionAction(false);
+    }
+  }, [pendingCollectionAction, selectedCollection]);
 
   const handleAddToCollectionSuccess = useCallback((palette: SerializedPalette, collectionId: string) => {
     setCollections((currentCollections) =>
@@ -601,6 +865,12 @@ export default function DashboardPage() {
               palettes={palettes}
               onCollectionClick={handleCollectionClick}
               onRefetch={fetchData}
+              openMenuCollectionId={openMenuCollectionId}
+              onToggleCollectionMenu={handleToggleCollectionMenu}
+              onCloseCollectionMenu={handleCloseCollectionMenu}
+              onRequestDeleteCollection={handleRequestDeleteCollection}
+              onRequestEmptyCollection={handleRequestEmptyCollection}
+              isCollectionMenuDisabled={pendingCollectionAction !== null}
             />
           </motion.div>
         );
@@ -652,6 +922,12 @@ export default function DashboardPage() {
               palettes={palettes}
               onCollectionClick={handleCollectionClick}
               onRefetch={fetchData}
+              openMenuCollectionId={openMenuCollectionId}
+              onToggleCollectionMenu={handleToggleCollectionMenu}
+              onCloseCollectionMenu={handleCloseCollectionMenu}
+              onRequestDeleteCollection={handleRequestDeleteCollection}
+              onRequestEmptyCollection={handleRequestEmptyCollection}
+              isCollectionMenuDisabled={pendingCollectionAction !== null}
             />
           </motion.div>
         );
@@ -786,6 +1062,14 @@ export default function DashboardPage() {
         isDeleting={deletingPaletteId !== null}
         onCancel={handleCancelDeletePalette}
         onConfirm={handleConfirmDeletePalette}
+      />
+
+      <CollectionActionOverlay
+        isOpen={pendingCollectionAction !== null}
+        actionType={pendingCollectionAction?.action ?? null}
+        isProcessing={isProcessingCollectionAction}
+        onCancel={handleCancelCollectionAction}
+        onConfirm={handleConfirmCollectionAction}
       />
     </>
   );
