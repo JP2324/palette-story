@@ -533,8 +533,7 @@ export default function CreatePaletteView({ collections, onBack, onSuccess, remi
       });
 
       const data = (await response.json().catch(() => null)) as
-        | (NarrativeGenerationResponse & { error?: string })
-        | { error?: string }
+        | (Partial<NarrativeGenerationResponse> & { error?: string })
         | null;
 
       if (!response.ok) {

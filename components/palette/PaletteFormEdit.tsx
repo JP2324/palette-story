@@ -605,8 +605,7 @@ export default function PaletteFormEdit({ initialData }: PaletteFormEditProps) {
       });
 
       const data = (await response.json().catch(() => null)) as
-        | (NarrativeGenerationResponse & { error?: string })
-        | { error?: string }
+        | (Partial<NarrativeGenerationResponse> & { error?: string })
         | null;
 
       if (!response.ok) {
