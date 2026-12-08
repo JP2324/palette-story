@@ -6,9 +6,6 @@ import {
   type NarrativeOriginType,
 } from "@/lib/types/narrative"
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
-const DEFAULT_GEMINI_MAX_OUTPUT_TOKENS = 1500
-const GEMINI_THINKING_BUDGET = 0
 const HEX_REGEX = /^#[0-9A-Fa-f]{6}$/
 const VALID_ORIGIN_TYPES: Exclude<NarrativeOriginType, null>[] = [
   "photo",
@@ -33,6 +30,7 @@ type GeminiGenerateContentResponse = {
       role?: string
       parts?: Array<{
         text?: string
+        thought?: boolean
       }>
     }
     finishReason?: string
@@ -42,7 +40,17 @@ type GeminiGenerateContentResponse = {
   usageMetadata?: {
     promptTokenCount?: number
     candidatesTokenCount?: number
+    thoughtsTokenCount?: number
     totalTokenCount?: number
+  }
+}
+
+type GeminiApiErrorPayload = {
+  error?: {
+    code?: number
+    message?: string
+    status?: string
+    details?: unknown
   }
 }
 
@@ -54,14 +62,24 @@ function getOptionalTrimmedString(value: unknown) {
   return typeof value === "string" && value.trim() ? value.trim() : undefined
 }
 
-function getMaxOutputTokens() {
-  const parsedValue = Number(process.env.GEMINI_MAX_OUTPUT_TOKENS ?? DEFAULT_GEMINI_MAX_OUTPUT_TOKENS)
-
-  if (!Number.isFinite(parsedValue) || parsedValue <= 0) {
-    return DEFAULT_GEMINI_MAX_OUTPUT_TOKENS
+function parsePositiveIntEnv(value: string | undefined) {
+  if (!value?.trim()) {
+    return undefined
   }
 
-  return Math.floor(parsedValue)
+  const parsedValue = Number(value)
+  return Number.isFinite(parsedValue) && parsedValue > 0
+    ? Math.floor(parsedValue)
+    : undefined
+}
+
+function parseFiniteNumberEnv(value: string | undefined) {
+  if (!value?.trim()) {
+    return undefined
+  }
+
+  const parsedValue = Number(value)
+  return Number.isFinite(parsedValue) ? parsedValue : undefined
 }
 
 function parseNarrativeRequest(
@@ -206,6 +224,7 @@ function buildNarrativePrompt(input: NarrativeGenerationRequest) {
 function getGeminiText(response: GeminiGenerateContentResponse) {
   const parts = response.candidates?.[0]?.content?.parts ?? []
   return parts
+    .filter((part) => !part.thought)
     .map((part) => (typeof part.text === "string" ? part.text : ""))
     .join("")
     .trim()
@@ -287,6 +306,27 @@ function getNarrativeStructureErrorMessage(finishReason?: string) {
   return "Narrative generation produced an invalid response structure. Please try again."
 }
 
+function parseGeminiErrorBody(rawBody: string) {
+  if (!rawBody) {
+    return { apiMessage: undefined, apiStatus: undefined, apiDetails: undefined }
+  }
+
+  try {
+    const parsed = JSON.parse(rawBody) as GeminiApiErrorPayload
+    return {
+      apiMessage: parsed.error?.message,
+      apiStatus: parsed.error?.status,
+      apiDetails: parsed.error?.details,
+    }
+  } catch {
+    return {
+      apiMessage: rawBody.slice(0, 500),
+      apiStatus: undefined,
+      apiDetails: undefined,
+    }
+  }
+}
+
 export async function POST(request: Request) {
   const { userId } = await auth()
 
@@ -294,13 +334,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  // GEMINI_API_KEY must be added to .env.local on the server and never exposed to the browser.
-  const geminiApiKey = process.env.GEMINI_API_KEY
-  const geminiModel = process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL
-  const maxOutputTokens = getMaxOutputTokens()
+  // Gemini settings are configured in .env.local on the server and never exposed to the browser.
+  const geminiModel = process.env.GEMINI_MODEL?.trim().replace(/^models\//, "")
+  const temperature = parseFiniteNumberEnv(process.env.GEMINI_TEMPERATURE)
+  const maxOutputTokens = parsePositiveIntEnv(process.env.GEMINI_MAX_OUTPUT_TOKENS)
+  const thinkingLevel = process.env.GEMINI_THINKING_LEVEL?.trim().toUpperCase() || undefined
 
-  if (!geminiApiKey) {
-    console.error("Narrative generation is not configured: GEMINI_API_KEY is missing")
+  if (!process.env.GEMINI_API_KEY?.trim() || !geminiModel) {
+    console.error(
+      "Narrative generation is not configured: GEMINI_API_KEY or GEMINI_MODEL is missing"
+    )
     return NextResponse.json(
       { error: "Narrative generation is not configured on the server." },
       { status: 500 }
@@ -309,8 +352,9 @@ export async function POST(request: Request) {
 
   if (process.env.NODE_ENV !== "production") {
     console.log("Gemini model:", geminiModel)
+    console.log("Gemini temperature:", temperature)
     console.log("Gemini max output tokens:", maxOutputTokens)
-    console.log("Gemini thinking budget:", GEMINI_THINKING_BUDGET)
+    console.log("Gemini thinking level:", thinkingLevel)
   }
 
   let rawBody: unknown
@@ -332,43 +376,45 @@ export async function POST(request: Request) {
   try {
     const geminiEndpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`
 
-    geminiResponse = await fetch(
-      `${geminiEndpoint}?key=${encodeURIComponent(geminiApiKey)}`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          contents: [
-            {
-              role: "user",
-              parts: [
-                {
-                  text: buildNarrativePrompt(requestBody.value),
-                },
-              ],
-            },
-          ],
-          generationConfig: {
-            temperature: 0.85,
-            maxOutputTokens,
-            responseMimeType: "application/json",
-            responseJsonSchema: NARRATIVE_RESPONSE_JSON_SCHEMA,
-            thinkingConfig: {
-              thinkingBudget: GEMINI_THINKING_BUDGET,
-            },
+    geminiResponse = await fetch(geminiEndpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": process.env.GEMINI_API_KEY.trim(),
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: buildNarrativePrompt(requestBody.value),
+              },
+            ],
           },
-        }),
-      }
-    )
+        ],
+        generationConfig: {
+          ...(temperature !== undefined ? { temperature } : {}),
+          ...(maxOutputTokens !== undefined ? { maxOutputTokens } : {}),
+          responseMimeType: "application/json",
+          responseJsonSchema: NARRATIVE_RESPONSE_JSON_SCHEMA,
+          ...(thinkingLevel
+            ? {
+                thinkingConfig: {
+                  thinkingLevel,
+                },
+              }
+            : {}),
+        },
+      }),
+    })
   } catch (error) {
     console.error("Narrative generation request failed", {
       model: geminiModel,
+      temperature,
       maxOutputTokens,
-      thinkingBudget: GEMINI_THINKING_BUDGET,
-      hasGeminiModelEnv: Boolean(process.env.GEMINI_MODEL?.trim()),
-      error,
+      thinkingLevel,
+      errorMessage: error instanceof Error ? error.message : "Unknown network error",
     })
     return NextResponse.json(
       { error: "Narrative generation failed. Please try again." },
@@ -378,13 +424,16 @@ export async function POST(request: Request) {
 
   if (!geminiResponse.ok) {
     const responseBody = await geminiResponse.text().catch(() => "")
+    const { apiMessage, apiStatus, apiDetails } = parseGeminiErrorBody(responseBody)
     console.error("Gemini failed", {
       model: geminiModel,
+      temperature,
       maxOutputTokens,
-      thinkingBudget: GEMINI_THINKING_BUDGET,
-      hasGeminiModelEnv: Boolean(process.env.GEMINI_MODEL?.trim()),
+      thinkingLevel,
       status: geminiResponse.status,
-      responseBody,
+      apiStatus,
+      apiMessage,
+      ...(apiDetails !== undefined ? { apiDetails } : {}),
     })
     return NextResponse.json(
       { error: "Narrative generation failed. Please try again." },
@@ -415,7 +464,7 @@ export async function POST(request: Request) {
     console.error("Gemini returned no narrative text", {
       model: geminiModel,
       maxOutputTokens,
-      thinkingBudget: GEMINI_THINKING_BUDGET,
+      thinkingLevel,
       finishReason,
       usageMetadata: geminiBody.usageMetadata,
     })
@@ -448,11 +497,10 @@ export async function POST(request: Request) {
     console.error("Failed to parse Gemini narrative response:", {
       model: geminiModel,
       maxOutputTokens,
-      thinkingBudget: GEMINI_THINKING_BUDGET,
+      thinkingLevel,
       finishReason,
-      error,
+      errorMessage: error instanceof Error ? error.message : "Invalid JSON",
       rawNarrativesLength: rawNarratives.length,
-      sanitizedNarratives,
     })
     return NextResponse.json(
       {
@@ -465,6 +513,13 @@ export async function POST(request: Request) {
   const validatedNarratives = validateNarrativeResponse(parsedNarratives)
 
   if (!validatedNarratives) {
+    console.error("Gemini narrative response failed schema validation", {
+      model: geminiModel,
+      maxOutputTokens,
+      thinkingLevel,
+      finishReason,
+      returnedKeys: isRequestRecord(parsedNarratives) ? Object.keys(parsedNarratives) : [],
+    })
     return NextResponse.json(
       {
         error: getNarrativeStructureErrorMessage(finishReason),
